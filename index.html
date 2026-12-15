@@ -90,6 +90,16 @@ label.chk{display:flex;align-items:flex-start;gap:8px;line-height:1.6}label.chk 
 .leaflet-popup-content{direction:rtl;font-family:inherit;font-size:14px;margin:12px 14px}
 .leaflet-popup-content .acts{margin-top:8px}
 .leaflet-popup-content a.btn.p{color:#fff}
+/* city */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.startbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:14px;color:var(--mut)}
+.startbar b{color:var(--ink)}
+#cmap{height:min(62vh,440px);width:100%;direction:ltr;isolation:isolate}
+#cSum .stats{margin-top:12px}
+.lnk{background:none;border:0;color:var(--pri);text-decoration:underline;padding:0 4px;font:inherit}
+.klist{display:grid;gap:8px;margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
+.kr{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.kr b{font-size:15px;overflow-wrap:anywhere}
 /* rec */
 .rchip{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-weight:600;margin-top:14px}
 .rchip i{width:10px;height:10px;border-radius:50%;background:var(--mut)}
@@ -140,6 +150,7 @@ footer{padding:10px 0 50px}
 <div id="msg" role="status" hidden></div>
 <nav class="tabs" role="tablist">
   <button class="tab on" data-t="near">حواليّا</button>
+  <button class="tab" data-t="city">المدن والأحياء</button>
   <button class="tab" data-t="rec">🎙 زيارة<span class="dot" id="recDot" hidden></span></button>
   <button class="tab" data-t="plan">الخطة <span id="planN"></span></button>
   <button class="tab" data-t="log">السجل</button>
@@ -159,6 +170,33 @@ footer{padding:10px 0 50px}
     <button class="btn p" id="addBtn">+ عيادة جديدة</button>
   </div>
   <div class="list" id="list"></div>
+</section>
+
+<section id="v-city" hidden>
+  <div class="card stack">
+    <div class="chips" id="cQuick"></div>
+    <div class="tools" style="margin:0">
+      <input id="cName" type="search" placeholder="أو اكتب اسم مدينة (مثلًا: أبها)" autocomplete="off">
+      <select id="cR" aria-label="حجم المنطقة حوالين المدينة"><option value="10">١٠ كم حوالين وسط المدينة</option><option value="15">١٥ كم</option><option value="20">٢٠ كم</option><option value="30">٣٠ كم</option><option value="40">٤٠ كم</option></select>
+      <button class="btn p" id="cGo">اعرض الأحياء</button>
+    </div>
+    <div class="startbar"><span>المسافات محسوبة من: <b id="cStart"></b></span>
+      <span class="chips"><button class="tg" id="cGps">📍 موقعي</button><button class="tg" id="cPaste">✏️ مكان تاني</button><button class="tg" id="cPick" aria-pressed="false">👆 اختار من الخريطة</button></span></div>
+  </div>
+  <div id="cSum"></div>
+  <div class="mapbox" id="cMapBox" hidden><div id="cmap"></div></div>
+  <div id="cMain" hidden>
+    <p class="note">كل دايرة حي، وكل ما تكبر يبقى فيه عيادات أكتر. <span style="color:#0a8f8f">●</span> فيه أسنان · <span style="color:#0b4f8a">●</span> عيادات من غير أسنان · <span style="color:#8a97a5">●</span> مفيهوش عيادات متسجّلة.</p>
+    <div class="dh"><h2>المناطق</h2></div>
+    <div class="dgrid" id="cSecs"></div>
+    <div class="dh"><h2>الأحياء</h2><span class="note" id="cCount"></span></div>
+    <div class="tools">
+      <input id="cQ" type="search" placeholder="ابحث باسم الحي">
+      <select id="cSort" aria-label="الترتيب"><option value="near">الأقرب ليّا</option><option value="drive">الأقرب بالسواقة</option><option value="many">الأكتر عيادات</option><option value="den">الأكتر أسنان</option><option value="abc">أبجدي</option></select>
+      <button class="tg" id="cHide" aria-pressed="false">الأحياء اللي فيها عيادات بس</button>
+    </div>
+    <div class="list" id="cList"></div>
+  </div>
 </section>
 
 <section id="v-rec" hidden>
@@ -310,14 +348,14 @@ const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}cat
 const mcol=c=>c.s==='new'?(c.o.open?'#1f9d55':'#8a97a5'):ST[c.s][1];
 const ST={new:["لم تُزر","#8a97a5"],first:["زيارة أولى","#0b4f8a"],int:["مهتم","#0a8f8f"],follow:["متابعة","#e08a00"],quote:["عرض سعر","#7a4fd6"],won:["عميل ✓","#1f9d55"],no:["غير مهتم","#c0392b"]};
 const KEY='visitsApp1';
-const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false};
+const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false,city:'',cityR:20};
 let S=Object.assign({},DEF,jget(KEY,{}));
 const RAW=JSON.parse($('#data').textContent);
 const SEED=RAW.map(o=>({id:o.id,pid:o.id,name:o.n,area:o.a,lat:o.lat,lng:o.lng,phone:o.ph,dn:o.dn,h:o.h,src:'g'}));
 const getKey=()=>{try{return localStorage.getItem('visitsKey')||''}catch(e){return ''}};
 
 let CL=[],CM=new Map(),VM=new Map(),ALL=[],VIZ=null;
-let tab='near',mode='map',mapDirty=true,listLimit=40,fOpen=false,fDen=false,undoFn=null,map=null,layer=null;
+let tab='near',CITY=null,cmap=null,clayer=null,cOpen='',cSec='',cPick=false,cMapDirty=true,cBusy=false,cDrive={},cHide=false,mode='map',mapDirty=true,listLimit=40,fOpen=false,fDen=false,undoFn=null,map=null,layer=null;
 
 /* ---------- helpers ---------- */
 const hav=(a,b)=>{const R=6371,r=Math.PI/180,dLa=(b[0]-a[0])*r,dLo=(b[1]-a[1])*r,x=Math.sin(dLa/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
@@ -401,7 +439,7 @@ function areaOf(p){let best='',bd=4;ALL.forEach(c=>{if(!c.area)return;const d=ha
 /* ---------- live nearby search (OpenStreetMap / Overpass) ---------- */
 const OVP=['https://overpass.openstreetmap.fr/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://lz4.overpass-api.de/api/interpreter'];
 /* السيرفرات المجانية بتزحم أو بترجّع رسالة خطأ XML/HTML بدل JSON، فبنبدأ بسيرفر وكل 1.5 ثانية بنضيف التاني، وأول رد سليم يكسب */
-function overpass(q){
+function overpass(q,tmo){
   return new Promise((resolve,reject)=>{
     const ctls=[],timers=[];let done=false,fails=0,last='';
     const finish=(fn,v)=>{if(done)return;done=true;timers.forEach(clearTimeout);ctls.forEach(c=>{try{c.abort()}catch(e){}});fn(v)};
@@ -409,7 +447,7 @@ function overpass(q){
       timers.push(setTimeout(async()=>{
         if(done)return;
         const ctl=new AbortController();ctls.push(ctl);
-        timers.push(setTimeout(()=>ctl.abort(),28000));
+        timers.push(setTimeout(()=>ctl.abort(),tmo||28000));
         try{
           const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
           const tx=await r.text();
@@ -438,33 +476,38 @@ const buildQuery=(H,R,wide)=>{
     (wide?'nwr'+K+NM_G+'",i]'+a+';':'nwr'+K+NM_G+'",i]'+K+NM_M+'",i]'+a+';')+
     'node["place"~"^(suburb|neighbourhood|quarter)$"]'+b+';);out center tags;';
 };
+const dname=s=>String(s||'').replace(/^حي\s+/,'').trim();
+function parseEl(e,wide){
+  const t=e.tags;if(!t||t.place)return null;
+  const am=t.amenity,hc=t.healthcare,nms=allNames(t);
+  const tagOK=am==='dentist'||am==='clinic'||am==='hospital'||am==='doctors'||hc==='dentist'||hc==='clinic'||hc==='centre'||hc==='hospital'||hc==='doctor';
+  if(am==='veterinary'||/veterinar|بيطر/i.test(nms))return null;
+  if(!tagOK&&!nameOK(nms,wide))return null;
+  if(!tagOK&&(t.highway||t.railway||t.public_transport||/^(parking|parking_space|bus_station|taxi|fuel|bank|atm|restaurant|cafe|fast_food|place_of_worship|school|kindergarten)$/.test(am||'')))return null;
+  const isH=am==='hospital'||hc==='hospital'||/مستشف|hospital/i.test(nms);
+  const lat=e.lat!=null?e.lat:e.center&&e.center.lat,lng=e.lon!=null?e.lon:e.center&&e.center.lon;
+  if(lat==null||lng==null)return null;
+  let name=t['name:ar']||t.name||t['name:en']||'';
+  const dn=/dent/i.test((am||'')+(hc||'')+(t['healthcare:speciality']||''))||/dent|أسنان|اسنان|ابتسام|smile/i.test(name);
+  if(!name){if(isH)name='مستشفى (بدون اسم)';else if(dn)name='عيادة أسنان (بدون اسم)';else return null}
+  return {id:'osm:'+e.type+'/'+e.id,name,lat,lng,isH,dn,area:dname(t['addr:suburb']||t['addr:neighbourhood']||t['addr:district']),phone:String(t.phone||t['contact:phone']||'').split(';')[0].trim(),oh:t.opening_hours||''};
+}
+const sameName=(a,b)=>a.toLowerCase().replace(/\s+/g,'')===b.toLowerCase().replace(/\s+/g,'');
 function ingest(j){
   const els=j.elements||[];
-  const places=els.filter(e=>e.type==='node'&&e.tags&&e.tags.place).map(e=>({n:String(e.tags['name:ar']||e.tags.name||'').replace(/^حي\s+/,''),p:[e.lat,e.lon]})).filter(x=>x.n);
+  const places=els.filter(e=>e.type==='node'&&e.tags&&e.tags.place).map(e=>({n:dname(e.tags['name:ar']||e.tags.name),p:[e.lat,e.lon]})).filter(x=>x.n);
   const have=new Map(S.found.map(c=>[c.id,c]));
   const known=SEED.concat(S.added);
   let added=0;
   els.forEach(e=>{
-    const t=e.tags;if(!t||t.place)return;
-    const am=t.amenity,hc=t.healthcare,nms=allNames(t);
-    const tagOK=am==='dentist'||am==='clinic'||am==='hospital'||am==='doctors'||hc==='dentist'||hc==='clinic'||hc==='centre'||hc==='hospital'||hc==='doctor';
-    if(am==='veterinary'||/veterinar|بيطر/i.test(nms))return;
-    if(!tagOK&&!nameOK(nms,S.wide))return;
-    if(!tagOK&&(t.highway||t.railway||t.public_transport||/^(parking|parking_space|bus_station|taxi|fuel|bank|atm|restaurant|cafe|fast_food|place_of_worship|school|kindergarten)$/.test(am||'')))return;
-    const isH=am==='hospital'||hc==='hospital'||/مستشف|hospital/i.test(nms);
-    const lat=e.lat!=null?e.lat:e.center&&e.center.lat,lng=e.lon!=null?e.lon:e.center&&e.center.lon;
-    if(lat==null||lng==null)return;
-    let name=t['name:ar']||t.name||t['name:en']||'';
-    const dn=/dent/i.test((am||'')+(hc||'')+(t['healthcare:speciality']||''))||/dent|أسنان|اسنان|ابتسام|smile/i.test(name);
-    if(!name){if(isH)name='مستشفى (بدون اسم)';else if(dn)name='عيادة أسنان (بدون اسم)';else return}
+    const x=parseEl(e,S.wide);if(!x)return;
+    const {id,name,lat,lng}=x;
     if(known.some(k=>hav([k.lat,k.lng],[lat,lng])<0.05))return;
-    let area=String(t['addr:suburb']||t['addr:neighbourhood']||t['addr:district']||'').replace(/^حي\s+/,'');
+    let area=x.area;
     if(!area){let bd=3;places.forEach(p=>{const d=hav(p.p,[lat,lng]);if(d<bd){bd=d;area=p.n}})}
-    const id='osm:'+e.type+'/'+e.id;
-    const nk=name.toLowerCase().replace(/\s+/g,'');
-    for(const o of have.values()){if(o.id!==id&&o.name.toLowerCase().replace(/\s+/g,'')===nk&&hav([o.lat,o.lng],[lat,lng])<0.12)return}
+    for(const o of have.values()){if(o.id!==id&&sameName(o.name,name)&&hav([o.lat,o.lng],[lat,lng])<0.12)return}
     if(!have.has(id))added++;
-    have.set(id,{id,name,area,lat,lng,k:isH?'h':'',phone:String(t.phone||t['contact:phone']||'').split(';')[0].trim(),dn,h:parseOH(t.opening_hours),oh:t.opening_hours||'',src:'o',t:Date.now()});
+    have.set(id,{id,name,area,lat,lng,k:x.isH?'h':'',phone:x.phone,dn:x.dn,h:parseOH(x.oh),oh:x.oh,src:'o',t:Date.now()});
   });
   S.found=[...have.values()];
   if(S.found.length>500){const ref=new Set(S.visits.map(v=>v.cid).concat(S.plan,Object.keys(S.dent)));S.found.sort((a,b)=>((ref.has(b.id)?1:0)-(ref.has(a.id)?1:0))||((b.t||0)-(a.t||0)));S.found=S.found.slice(0,500)}
@@ -547,6 +590,7 @@ function render(){
   VIZ={list:L,H};
   if(tab==='near')refreshViz();
   renderPlan(H);renderLog();
+  if(tab==='city')renderCity();
 }
 function card(c){
   const v=visitsOf(c.id)[0],[sn,sc]=ST[c.s],inPlan=S.plan.includes(c.id);
@@ -814,11 +858,195 @@ function goRec(id){
   window.scrollTo({top:0});
 }
 
+
+/* ---------- cities & districts ---------- */
+const CITY_QUICK=['جدة','مكة المكرمة','الرياض','المدينة المنورة','الطائف','الدمام'];
+const SECS=['الوسط','شمال','شرق','جنوب','غرب'];
+const ckey=n=>'visitsCity:'+n.trim();
+function secOf(C,p){
+  if(hav(C,p)<3)return 'الوسط';
+  const dy=(p[0]-C[0])*110.57,dx=(p[1]-C[1])*111.32*Math.cos(C[0]*Math.PI/180),a=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
+  return a<45||a>=315?'شمال':a<135?'شرق':a<225?'جنوب':'غرب';
+}
+async function geocodeCity(name){
+  const go=async cc=>{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=ar'+(cc?'&countrycodes=sa':'')+'&q='+encodeURIComponent(name));return r.json()};
+  let j=[];try{j=await go(true)}catch(e){}
+  if(!j.length){try{j=await go(false)}catch(e){}}
+  const g=j.find(x=>x.addresstype==='city'||x.type==='city'||x.type==='town')||j.find(x=>x.class==='place'||x.class==='boundary')||j[0];
+  return g?{C:[+g.lat,+g.lon],label:String(g.display_name||name).split(/[،,]/)[0].trim()}:null;
+}
+async function fetchCity(name,Rkm){
+  const g=await geocodeCity(name);
+  if(!g)throw new Error('ما لقيتش مدينة بالاسم ده');
+  const C=g.C,dLa=Rkm/110.57,dLo=Rkm/(111.32*Math.cos(C[0]*Math.PI/180));
+  const B='('+[C[0]-dLa,C[1]-dLo,C[0]+dLa,C[1]+dLo].map(x=>x.toFixed(4)).join(',')+')',K='[~"^name(:ar|:en)?$"~"';
+  const q='[out:json][timeout:120];('+
+    'nwr["amenity"~"^(dentist|clinic|hospital|doctors)$"]'+B+';'+
+    'nwr["healthcare"~"^(dentist|clinic|centre|hospital|doctor)$"]'+B+';'+
+    'nwr'+K+NM_A+'",i]'+B+';'+
+    'nwr'+K+NM_G+'",i]'+K+NM_M+'",i]'+B+';'+
+    'node["place"~"^(suburb|neighbourhood|quarter)$"]'+B+';);out center tags;';
+  const j=await overpass(q,110000);
+  const els=j.elements||[],D=[];
+  els.forEach(e=>{
+    if(!(e.type==='node'&&e.tags&&e.tags.place))return;
+    const n=dname(e.tags['name:ar']||e.tags.name);if(!n)return;
+    if(D.some(d=>sameName(d.n,n)&&hav([d.lat,d.lng],[e.lat,e.lon])<3))return;
+    D.push({n,lat:+e.lat.toFixed(5),lng:+e.lon.toFixed(5),sec:secOf(C,[e.lat,e.lon])});
+  });
+  const Kl=[];
+  els.forEach(e=>{
+    const x=parseEl(e,false);if(!x)return;
+    if(Kl.some(o=>sameName(o.name,x.name)&&hav([o.lat,o.lng],[x.lat,x.lng])<0.12))return;
+    let a='';
+    if(x.area){const m=D.find(d=>sameName(d.n,x.area));if(m)a=m.n}
+    if(!a){let bd=4;D.forEach(d=>{const dd=hav([d.lat,d.lng],[x.lat,x.lng]);if(dd<bd){bd=dd;a=d.n}})}
+    Kl.push({id:x.id,name:x.name,lat:+x.lat.toFixed(5),lng:+x.lng.toFixed(5),k:x.isH?'h':x.dn?'d':'c',ph:x.phone,oh:x.oh,a});
+  });
+  return {name:name.trim(),label:g.label,C:[+C[0].toFixed(5),+C[1].toFixed(5)],R:Rkm,at:Date.now(),D,K:Kl};
+}
+async function loadCity(name,force){
+  name=String(name||'').trim();if(!name||cBusy)return;
+  const Rkm=+S.cityR||20,cached=jget(ckey(name),null);
+  S.city=name;persist();
+  if(cached&&!force&&cached.R===Rkm){CITY=cached;cOpen='';cSec='';cMapDirty=true;renderCity();return}
+  cBusy=true;$('#cGo').disabled=true;$('#cSum').innerHTML='<p class="note">بيجيب أحياء وعيادات '+esc(name)+' من OpenStreetMap… ممكن ياخد لحد دقيقة.</p>';
+  try{
+    const c=await fetchCity(name,Rkm);
+    CITY=c;cOpen='';cSec='';cMapDirty=true;
+    if(!jset(ckey(name),c))toast('المساحة مش كفاية لحفظ المدينة، هتتجاب تاني المرة الجاية');
+    toast(c.D.length+' حي و'+c.K.length+' عيادة/مستشفى في '+name);
+  }catch(e){
+    $('#cSum').innerHTML='<p class="note cl">ما قدرتش أجيب '+esc(name)+' ('+esc(e&&e.message||'الشبكة')+'). سيرفرات الخريطة المجانية ساعات بتبقى مشغولة، جرّب تاني بعد دقيقة.</p>';
+    if(cached)CITY=cached;
+  }
+  cBusy=false;$('#cGo').disabled=false;renderCity();
+}
+function cityRows(){
+  if(!CITY)return [];
+  const H=S.herePt,dk=driveKey(),dr=cDrive[dk]||{};
+  const vis=new Set(S.visits.map(v=>v.cid));
+  const by={};CITY.K.forEach(k=>{(by[k.a]=by[k.a]||[]).push(k)});
+  return CITY.D.map((d,i)=>{const ks=by[d.n]||[];return {...d,nn:d.n,i,ks,n:ks.length,den:ks.filter(k=>k.k==='d').length,hos:ks.filter(k=>k.k==='h').length,vis:ks.filter(k=>vis.has(k.id)).length,dist:hav(H,[d.lat,d.lng]),drv:dr[i]}});
+}
+const driveKey=()=>CITY?S.herePt.map(x=>x.toFixed(3)).join(',')+'|'+CITY.name+'|'+CITY.D.length:'';
+async function fetchDrive(){
+  const k=driveKey();if(!k||cDrive[k])return;
+  cDrive[k]={pending:1};
+  const H=S.herePt,D=CITY.D,out={};
+  try{
+    for(let s0=0;s0<D.length;s0+=90){
+      const part=D.slice(s0,s0+90);
+      const u='https://router.project-osrm.org/table/v1/driving/'+[H[1]+','+H[0]].concat(part.map(d=>d.lng+','+d.lat)).join(';')+'?sources=0&annotations=duration,distance';
+      const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),60000);
+      const r=await fetch(u,{signal:ctl.signal});clearTimeout(t);
+      const j=await r.json();if(j.code!=='Ok')throw new Error(j.code||'OSRM');
+      part.forEach((d,i)=>{const m=j.distances[0][i+1],s=j.durations[0][i+1];if(m!=null&&s!=null)out[s0+i]={km:m/1000,min:Math.round(s/60)}});
+    }
+    cDrive[k]=out;
+  }catch(e){cDrive[k]={failed:1}}
+  if(tab==='city'&&driveKey()===k)renderCity();
+}
+const drvTxt=d=>d&&d.km!=null?'🚗 '+d.km.toFixed(1)+' كم · '+(d.min<60?d.min+' د':Math.floor(d.min/60)+' س '+(d.min%60)+' د'):'';
+function renderCity(){
+  $('#cQuick').innerHTML=CITY_QUICK.map(n=>'<button class="tg" data-cq="'+esc(n)+'" aria-pressed="'+(CITY&&CITY.name===n)+'">'+esc(n)+'</button>').join('');
+  const src=S.hereSrc==='gps'?'موقعك الحالي (GPS)':S.hereLabel||'مكان محدد';
+  $('#cStart').textContent=src;
+  $('#cPick').setAttribute('aria-pressed',cPick);
+  $('#cR').value=String(S.cityR||20);
+  if(!CITY){$('#cSum').innerHTML='<p class="note">اختار مدينة من فوق أو اكتب اسمها ودوس «اعرض الأحياء».</p>';$('#cMapBox').hidden=true;$('#cMain').hidden=true;return}
+  if(document.activeElement!==$('#cName'))$('#cName').value=CITY.name;
+  const H=S.herePt,rows=cityRows(),dk=driveKey(),dr=cDrive[dk];
+  if(!dr)fetchDrive();
+  const K=CITY.K,den=K.filter(k=>k.k==='d').length,hos=K.filter(k=>k.k==='h').length,withK=rows.filter(r=>r.n).length;
+  const cd=hav(H,CITY.C);
+  $('#cSum').innerHTML='<div class="stats"><div class="stat"><b>'+rows.length+'</b><span>حي في '+esc(CITY.name)+' ('+withK+' فيهم عيادات)</span></div><div class="stat"><b>'+K.length+'</b><span>عيادة ومستشفى</span></div><div class="stat"><b>'+den+'</b><span>🦷 أسنان · 🏥 '+hos+' مستشفى</span></div></div>'+
+    '<p class="note">وسط '+esc(CITY.name)+' على بعد <b>'+km(cd)+'</b> منك (خط مستقيم)'+(dr&&dr.pending?' · بيحسب مسافة السواقة لكل حي…':dr&&dr.failed?' · مسافة السواقة مش متاحة دلوقتي':'')+'. البيانات من OpenStreetMap '+ago(CITY.at)+'، وممكن تكون ناقصة. <button class="lnk" id="cRef">حدّث البيانات</button></p>'+
+    (rows.length?'':'<p class="note cl">OpenStreetMap مفيهوش أحياء متسجّلة للمدينة دي. جرّب نطاق أكبر أو اسم تاني.</p>');
+  $('#cMapBox').hidden=!rows.length;$('#cMain').hidden=!rows.length;
+  const secs=SECS.map(s=>{const r=rows.filter(x=>x.sec===s);return {s,d:r.length,n:r.reduce((a,x)=>a+x.n,0),den:r.reduce((a,x)=>a+x.den,0)}}).filter(x=>x.d);
+  $('#cSecs').innerHTML='<button class="d'+(cSec?'':' on')+'" data-csec=""><b>كل المناطق</b><span class="n">'+rows.length+'</span><small>حي · '+K.length+' عيادة</small></button>'+secs.map(x=>'<button class="d'+(cSec===x.s?' on':'')+'" data-csec="'+x.s+'"><b>'+(x.s==='الوسط'?'وسط':x.s)+' '+esc(CITY.name)+'</b><span class="n">'+x.d+'</span><small>حي · '+x.n+' عيادة · 🦷 '+x.den+'</small></button>').join('');
+  const q=$('#cQ').value.trim(),so=$('#cSort').value;
+  let L=rows.filter(r=>(!cSec||r.sec===cSec)&&(!q||nameHas(r,q))&&(!cHide||r.n));
+  const dkey=r=>r.drv&&r.drv.min!=null?r.drv.min*1000+r.dist:1e9+r.dist;
+  L.sort(so==='many'?(a,b)=>b.n-a.n||a.dist-b.dist:so==='den'?(a,b)=>b.den-a.den||b.n-a.n:so==='abc'?(a,b)=>a.nn.localeCompare(b.nn,'ar'):so==='drive'?(a,b)=>dkey(a)-dkey(b):(a,b)=>a.dist-b.dist);
+  $('#cCount').textContent=L.length+' حي';
+  $('#cList').innerHTML=L.length?L.map(r=>dCard(r)).join(''):'<p class="empty">مفيش أحياء بالفلاتر دي.</p>';
+  drawCityMap(rows);
+}
+const nameHas=(r,q)=>r.nn.includes(q.replace(/^حي\s+/,''));
+function dCard(r){
+  const open=cOpen===String(r.i),H=S.herePt;
+  return '<article class="c" id="cd-'+r.i+'"><div class="row"><h3>حي '+esc(r.nn)+'</h3><span class="km">'+km(r.dist)+'</span></div>'+
+  (r.drv?'<div class="meta">'+drvTxt(r.drv)+' سواقة</div>':'')+
+  '<div class="meta">'+(r.sec==='الوسط'?'وسط':r.sec)+' '+esc(CITY.name)+' · <b>'+r.n+'</b> عيادة'+(r.n?' · 🦷 '+r.den+' أسنان'+(r.hos?' · 🏥 '+r.hos+' مستشفى':''):'')+(r.vis?' · زرت '+r.vis:'')+'</div>'+
+  '<div class="acts">'+(r.n?'<button class="btn'+(open?' p':'')+'" data-cd="'+r.i+'">'+(open?'اقفل العيادات ▴':'عياداته ('+r.n+') ▾')+'</button>':'')+
+  '<a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl({lat:r.lat,lng:r.lng}))+'">الطريق ↗</a>'+
+  '<button class="btn" data-cw="'+r.i+'">اشتغل هنا</button>'+
+  '<a class="btn" target="_blank" rel="noopener" href="'+esc('https://www.google.com/maps/search/'+encodeURIComponent('عيادة أسنان حي '+r.nn+' '+CITY.name)+'/@'+r.lat+','+r.lng+',15z')+'">دوّر في جوجل ↗</a></div>'+
+  (open?'<div class="klist">'+r.ks.map(k=>({k,d:hav(H,[k.lat,k.lng])})).sort((a,b)=>(a.k.k==='d'?0:1)-(b.k.k==='d'?0:1)||a.d-b.d).map(({k,d})=>{const id=k.id,cl=byId(id),inPlan=S.plan.includes(id);
+    return '<div class="kr"><div class="row"><b>'+(k.k==='h'?'🏥 ':k.k==='d'?'🦷 ':'')+esc(k.name)+'</b><span class="km">'+km(d)+'</span></div>'+
+    (k.ph?'<div class="meta"><a href="tel:'+esc(k.ph)+'">'+esc(k.ph)+'</a></div>':'')+
+    '<div class="acts"><a class="btn" target="_blank" rel="noopener" href="'+esc(dirUrl(k))+'">الطريق ↗</a><button class="btn" data-crec="'+esc(id)+'" data-ci="'+r.i+'">🎙 زيارة</button><button class="btn" data-cpl="'+esc(id)+'" data-ci="'+r.i+'">'+(inPlan?'✓ في الخطة':'+ للخطة')+'</button><a class="btn" target="_blank" rel="noopener" href="'+esc(gmUrl(k))+'">جوجل ↗</a></div></div>'}).join('')+'</div>':'')+
+  '</article>';
+}
+function drawCityMap(rows){
+  if(!window.L){$('#cmap').innerHTML='<p class="empty">الخريطة محتاجة إنترنت.</p>';return}
+  if(!cmap){
+    cmap=L.map('cmap');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(cmap);
+    clayer=L.layerGroup().addTo(cmap);
+    cmap.on('click',e=>{if(!cPick)return;cPick=false;setHere([+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)],'نقطة اخترتها على الخريطة','manual',0);save('اتحددت نقطة البداية ✓')});
+    cmap.on('popupopen',e=>{e.popup.getElement().querySelectorAll('[data-cpa]').forEach(b=>{b.onclick=()=>{cmap.closePopup();cAct({[b.dataset.cpa]:b.dataset.i})}})});
+    cMapDirty=true;
+  }
+  cmap.invalidateSize();clayer.clearLayers();$('#cmap').style.cursor=cPick?'crosshair':'';
+  const show=rows.filter(r=>!cSec||r.sec===cSec);
+  const mx=Math.max(1,...show.map(r=>r.n));
+  show.forEach(r=>{
+    const on=cOpen===String(r.i),col=r.n?(r.den?'#0a8f8f':'#0b4f8a'):'#8a97a5';
+    L.circleMarker([r.lat,r.lng],{radius:r.n?7+Math.sqrt(r.n/mx)*16:5,color:on?'#ffb400':'#fff',weight:on?4:2,fillColor:col,fillOpacity:.8})
+     .bindTooltip(esc(r.nn)+' · '+r.n,{direction:'top'})
+     .bindPopup('<b>حي '+esc(r.nn)+'</b><br>'+r.n+' عيادة · 🦷 '+r.den+(r.hos?' · 🏥 '+r.hos:'')+'<br>'+km(r.dist)+' منك'+(r.drv?' · '+drvTxt(r.drv):'')+'<div class="acts">'+(r.n?'<button class="btn" data-cpa="cd" data-i="'+r.i+'">عياداته</button>':'')+'<button class="btn" data-cpa="cw" data-i="'+r.i+'">اشتغل هنا</button><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl({lat:r.lat,lng:r.lng}))+'">الطريق ↗</a></div>')
+     .on('click',e=>{if(cPick){cmap.closePopup();cmap.fire('click',{latlng:e.latlng})}})
+     .addTo(clayer);
+    if(on)r.ks.forEach(k=>L.circleMarker([k.lat,k.lng],{radius:5,color:'#fff',weight:1.5,fillColor:k.k==='h'?'#c0392b':k.k==='d'?'#1f9d55':'#7a4fd6',fillOpacity:1}).bindTooltip(esc(k.name)).addTo(clayer));
+  });
+  L.circleMarker(S.herePt,{radius:9,color:'#fff',weight:3,fillColor:'#ffb400',fillOpacity:1}).bindTooltip('نقطة البداية').addTo(clayer);
+  if(cMapDirty&&show.length){const b=L.latLngBounds(show.map(r=>[r.lat,r.lng]));cmap.fitBounds(b.pad(0.05),{animate:false});cMapDirty=false}
+}
+function cToFound(k,area){
+  const ex=byId(k.id);if(ex)return k.id;
+  const near=CL.find(c=>hav([c.lat,c.lng],[k.lat,k.lng])<0.05);if(near)return near.id;
+  S.found.push({id:k.id,name:k.name,area:area||k.a||'',lat:k.lat,lng:k.lng,k:k.k==='h'?'h':'',phone:k.ph||'',dn:k.k==='d',h:parseOH(k.oh),oh:k.oh||'',src:'o',t:Date.now()});
+  rebuild();return k.id;
+}
+function cAct(D){
+  const rows=cityRows();
+  if('csec' in D){cSec=D.csec;cMapDirty=true;renderCity()}
+  else if('cq' in D){$('#cName').value=D.cq;loadCity(D.cq,false)}
+  else if('cd' in D){cOpen=cOpen===String(D.cd)?'':String(D.cd);renderCity();if(cOpen){const r=rows[+D.cd];if(cmap&&r)cmap.setView([r.lat,r.lng],Math.max(cmap.getZoom(),14));const el=document.getElementById('cd-'+D.cd);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}}
+  else if('cw' in D){
+    const r=rows[+D.cw];if(!r)return;
+    r.ks.forEach(k=>cToFound(k,r.nn));
+    setHere([r.lat,r.lng],'حي '+r.nn+' · '+CITY.name,'manual',0);
+    S.focus='';if(!+S.rad||+S.rad>5)S.rad=3;listLimit=40;
+    save('اتنقلت لحي '+r.nn+' · '+r.n+' عيادة');showTab('near');window.scrollTo({top:0});
+  }
+  else if(D.cpl||D.crec){
+    const r=rows[+D.ci],k=r&&r.ks.find(x=>x.id===(D.cpl||D.crec));if(!k)return;
+    const id=cToFound(k,r.nn);
+    if(D.cpl){S.plan=S.plan.includes(id)?S.plan.filter(x=>x!==id):S.plan.concat(id);save(S.plan.includes(id)?'اتضافت للخطة':'اتشالت من الخطة')}
+    else{save();goRec(id)}
+  }
+}
+
 /* ---------- tabs + actions ---------- */
 function showTab(t){
   tab=t;
   $$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  ['near','rec','plan','log'].forEach(x=>{$('#v-'+x).hidden=x!==t});
+  ['near','city','rec','plan','log'].forEach(x=>{$('#v-'+x).hidden=x!==t});
+  if(t==='city')renderCity();
   if(t==='near')refreshViz();
   if(t==='rec'){fillRecClinics();uiRec()}
 }
@@ -863,6 +1091,22 @@ document.body.addEventListener('click',e=>{
   const t=e.target.closest('[data-v],[data-rec],[data-pl],[data-h],[data-go],[data-ed],[data-del],[data-f],[data-dn],[data-vw],[data-more]');
   if(t)act(t.dataset);
 });
+
+/* city wiring */
+$('#cGo').onclick=()=>loadCity($('#cName').value,false);
+$('#cName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();loadCity($('#cName').value,false)}};
+$('#cR').onchange=e=>{S.cityR=+e.target.value;persist();if(CITY)loadCity(CITY.name,false)};
+$('#cGps').onclick=()=>{cPick=false;locate(false,false)};
+$('#cPaste').onclick=()=>{cPick=false;openPaste()};
+$('#cPick').onclick=()=>{cPick=!cPick;renderCity();if(cPick)toast('دوس على أي مكان في الخريطة')};
+$('#cQ').oninput=()=>renderCity();$('#cSort').onchange=()=>renderCity();
+$('#cHide').onclick=e=>{cHide=!cHide;e.currentTarget.setAttribute('aria-pressed',cHide);renderCity()};
+document.body.addEventListener('click',e=>{
+  if(e.target.closest('#cRef')){if(CITY)loadCity(CITY.name,true);return}
+  const t=e.target.closest('[data-cq],[data-csec],[data-cd],[data-cw],[data-cpl],[data-crec]');
+  if(t)cAct(t.dataset);
+});
+if(S.city){CITY=jget(ckey(S.city),null)}
 /* recorder wiring */
 $('#go').onclick=begin;$('#resume').onclick=begin;$('#cont').onclick=begin;
 $('#pause').onclick=()=>halt('paused');
@@ -914,7 +1158,7 @@ if(dr&&(dr.text||'').trim()){
 }
 uiRec();
 if(!SR)msg('المتصفح ده مش بيدعم التفريغ الصوتي. افتح الصفحة من Chrome على الموبايل.');
-try{navigator.permissions&&navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted'){locate(true,true)}}).catch(()=>{})}catch(e){}
+try{navigator.permissions&&navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted'&&S.hereSrc!=='manual'){locate(true,true)}}).catch(()=>{})}catch(e){}
 }
 </script>
 </body>
