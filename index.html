@@ -183,6 +183,8 @@ header h1{color:var(--pri)!important}
 .leaflet-container{background:light-dark(#eef1f3,#1a2028);font-family:inherit}
 .leaflet-bar a{width:38px!important;height:38px!important;line-height:38px!important;border-radius:10px!important}
 .leaflet-bar{border:0!important;box-shadow:0 2px 8px rgb(0 0 0/.18)!important;border-radius:12px!important;overflow:hidden}
+body.darkmap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
+.leaflet-tile-pane{filter:saturate(1.1)}
 .livedot{animation:pulse 2s infinite}
 .mapbox.fs{position:fixed;inset:0;z-index:2500;margin:0;border-radius:0;border:0}
 .mapbox.fs #map,.mapbox.fs #cmap{height:100dvh!important}
@@ -813,9 +815,10 @@ function card(c){
 /* ---------- modern map: tiles, my-location, follow, fullscreen, current district ---------- */
 const isDark=()=>{const m=document.documentElement.dataset.mode;return m==='dark'||(m!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
 const MAPS=[];let watchId=null,live=null,liveMk=[],lastRev=null,revBusy=false,hoodTxt='';
-function tileUrl(){return 'https://{s}.basemaps.cartocdn.com/rastertiles/'+(isDark()?'dark_all':'voyager')+'/{z}/{x}/{y}{r}.png'}
+function tileUrl(){return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}
+function darkTiles(){document.body.classList.toggle('darkmap',isDark())}
 function modernMap(m){
-  m._tl=L.tileLayer(tileUrl(),{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'}).addTo(m);
+  m._tl=L.tileLayer(tileUrl(),{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);darkTiles();
   m.zoomControl.setPosition('bottomleft');
   const C=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.DomUtil.create('div','mctl');
     d.innerHTML='<button type="button" data-mc="me" title="مكاني">◎</button><button type="button" data-mc="fs" title="ملء الشاشة">⛶</button>';
@@ -849,7 +852,7 @@ function followMe(m){
   },e=>{toast(e.code===1?'الموقع مش مسموح. اسمح بيه من إعدادات Chrome للموقع.':'ما قدرتش أحدد مكانك');watchId=null},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
   MAPS.forEach(mm=>{if(!mm._dragHook){mm._dragHook=1;mm.on('dragstart',()=>{mm._follow=false})}});
 }
-try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>MAPS.forEach(m=>m._tl.setUrl(tileUrl())))}catch(e){}
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>darkTiles())}catch(e){}
 /* map + radar */
 function popupHtml(c){return '<b>'+esc(c.name)+'</b><br>'+km(c.d)+' · <span class="'+c.o.k+'">'+esc(c.o.t)+'</span><div class="acts"><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl(c))+'">الطريق ↗</a><button class="btn" data-pa="rec" data-id="'+esc(c.id)+'">🎙 زيارة</button><button class="btn" data-pa="go" data-id="'+esc(c.id)+'">التفاصيل</button></div>'}
 function refreshViz(){
@@ -1448,7 +1451,7 @@ function openTheme(){
   const T=getTheme();
   $('#frm').innerHTML='<h2>🎨 الألوان والثيم</h2><div class="sw">'+THEMES.map(([k,n,c])=>'<button type="button" data-th="'+k+'" aria-pressed="'+(T.t===k)+'"><i style="background:'+c+'"></i>'+n+'</button>').join('')+'</div><h2 style="font-size:16px;margin-top:6px">الوضع</h2><div class="chips">'+MODES.map(([k,n])=>'<button type="button" class="tg" data-md="'+k+'" aria-pressed="'+(T.m===k)+'">'+n+'</button>').join('')+'</div><p class="note">«تلقائي» بيمشي مع إعداد الموبايل أو الكمبيوتر (نهاري/ليلي).</p><div class="acts"><button class="btn p" value="ok">تمام</button></div>';
   $('#frm').onclick=e=>{const b=e.target.closest('[data-th],[data-md]');if(!b)return;const T=getTheme();if(b.dataset.th)T.t=b.dataset.th;if(b.dataset.md)T.m=b.dataset.md;applyTheme(T);
-    $$('#frm [data-th]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.th===T.t));$$('#frm [data-md]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.md===T.m));mapDirty=true;cMapDirty=true;MAPS.forEach(m=>m._tl.setUrl(tileUrl()))};
+    $$('#frm [data-th]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.th===T.t));$$('#frm [data-md]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.md===T.m));mapDirty=true;cMapDirty=true;darkTiles()};
   const d=$('#dlg');d.onclose=()=>{$('#frm').onclick=null};d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}
 }
 $('#themeBtn').onclick=openTheme;
