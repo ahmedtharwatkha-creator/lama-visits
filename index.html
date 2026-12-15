@@ -48,6 +48,7 @@ header p{margin:4px 0 0;opacity:.85;font-size:15px}
 label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
 input,select,textarea{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px;font-size:16px;color:var(--ink);width:100%}
 textarea{resize:vertical;line-height:1.7}
+label.chk{display:flex;align-items:flex-start;gap:8px;line-height:1.6}label.chk input{width:auto;min-height:0;margin-top:5px;flex:none}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .stack{display:grid;gap:10px}
 /* near */
@@ -222,6 +223,8 @@ footer{padding:10px 0 50px}
   <summary>الإعدادات والنسخ الاحتياطي</summary>
   <div class="stack">
     <label>شغلك (بيدخل في طلب التقرير)<textarea id="ctx" rows="2" placeholder="مندوب مبيعات زرعات ومستلزمات أسنان"></textarea></label>
+    <label class="chk"><input type="checkbox" id="wide"> بحث أوسع: أي مكان اسمه فيه «مجمع» أو «مركز» (ممكن يطلّع مولات ومراكز مش طبية)</label>
+    <p class="note">البحث العادي بيجيب: أسنان، عيادة/عيادات، مستشفى، ومجمع أو مركز لو اسمه فيه كلمة طبية (طبي، صحي، تخصصي…).</p>
     <label>مفتاح Anthropic API (اختياري، لزرار «جهّز التقرير هنا»)<input id="key" type="password" dir="ltr" autocomplete="off" placeholder="sk-ant-..."></label>
     <p class="note">المفتاح بيتحفظ على موبايلك بس ومش بيدخل في النسخة الاحتياطية. ما تحطش مفتاح على جهاز مش بتاعك.</p>
     <p class="note"><b>الزيارات والنصوص محفوظة على الموبايل ده بس.</b> لو مسحت بيانات Chrome أو غيّرت الموبايل هتضيع، فانسخ نسخة احتياطية كل فترة واحفظها في رسالة لنفسك.</p>
@@ -307,7 +310,7 @@ const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}cat
 const mcol=c=>c.s==='new'?(c.o.open?'#1f9d55':'#8a97a5'):ST[c.s][1];
 const ST={new:["لم تُزر","#8a97a5"],first:["زيارة أولى","#0b4f8a"],int:["مهتم","#0a8f8f"],follow:["متابعة","#e08a00"],quote:["عرض سعر","#7a4fd6"],won:["عميل ✓","#1f9d55"],no:["غير مهتم","#c0392b"]};
 const KEY='visitsApp1';
-const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null};
+const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false};
 let S=Object.assign({},DEF,jget(KEY,{}));
 const RAW=JSON.parse($('#data').textContent);
 const SEED=RAW.map(o=>({id:o.id,pid:o.id,name:o.n,area:o.a,lat:o.lat,lng:o.lng,phone:o.ph,dn:o.dn,h:o.h,src:'g'}));
@@ -419,9 +422,21 @@ function overpass(q){
     });
   });
 }
-const buildQuery=(H,R)=>{
-  const c=H[0].toFixed(5)+','+H[1].toFixed(5),a='(around:'+R+','+c+')',b='(around:'+(R+2500)+','+c+')';
-  return '[out:json][timeout:25];(nwr["amenity"~"^(dentist|clinic)$"]'+a+';nwr["healthcare"~"^(dentist|clinic|centre)$"]'+a+';node["place"~"^(suburb|neighbourhood|quarter)$"]'+b+';);out center tags;';
+/* أسماء بنفتّش بيها (عربي + إنجليزي). مجمع/مركز لوحدها بتجيب مولات ومراكز شرطة، فبنطلب معاها كلمة طبية، إلا لو «بحث أوسع» متفعّل */
+const NM_A='أسنان|اسنان|( |^)(ال)?عياد|مستشف|dental|dentist|clinic|hospital|polyclinic';
+const NM_G='مجمع|مركز|مراكز|center|centre|complex';
+const NM_M='طب|صح|علاج|جراح|تجميل|زراع|تخصص|رعاي|مختبر|أشعة|اشعة|نسائ|اطفال|أطفال|عيون|جلد|عظام|medical|health|care|surg|physio|therap|lab';
+const RE_A=new RegExp(NM_A.replace(/\( \|\^\)/g,'(\\s|^)'),'i'),RE_G=new RegExp(NM_G,'i'),RE_M=new RegExp(NM_M,'i');
+const allNames=t=>[t['name:ar'],t.name,t['name:en']].filter(Boolean).join(' ');
+const nameOK=(nm,wide)=>RE_A.test(nm)||(RE_G.test(nm)&&(wide||RE_M.test(nm)));
+const buildQuery=(H,R,wide)=>{
+  const c=H[0].toFixed(5)+','+H[1].toFixed(5),a='(around:'+R+','+c+')',b='(around:'+(R+2500)+','+c+')',K='[~"^name(:ar|:en)?$"~"';
+  return '[out:json][timeout:25];('+
+    'nwr["amenity"~"^(dentist|clinic|hospital|doctors)$"]'+a+';'+
+    'nwr["healthcare"~"^(dentist|clinic|centre|hospital|doctor)$"]'+a+';'+
+    'nwr'+K+NM_A+'",i]'+a+';'+
+    (wide?'nwr'+K+NM_G+'",i]'+a+';':'nwr'+K+NM_G+'",i]'+K+NM_M+'",i]'+a+';')+
+    'node["place"~"^(suburb|neighbourhood|quarter)$"]'+b+';);out center tags;';
 };
 function ingest(j){
   const els=j.elements||[];
@@ -431,19 +446,22 @@ function ingest(j){
   let added=0;
   els.forEach(e=>{
     const t=e.tags;if(!t||t.place)return;
-    const am=t.amenity,hc=t.healthcare;
-    if(!(am==='dentist'||am==='clinic'||hc==='dentist'||hc==='clinic'||hc==='centre'))return;
+    const am=t.amenity,hc=t.healthcare,nms=allNames(t);
+    const tagOK=am==='dentist'||am==='clinic'||am==='hospital'||am==='doctors'||hc==='dentist'||hc==='clinic'||hc==='centre'||hc==='hospital'||hc==='doctor';
+    if(am==='veterinary'||/veterinar|بيطر/i.test(nms))return;
+    if(!tagOK&&!nameOK(nms,S.wide))return;
+    const isH=am==='hospital'||hc==='hospital'||/مستشف|hospital/i.test(nms);
     const lat=e.lat!=null?e.lat:e.center&&e.center.lat,lng=e.lon!=null?e.lon:e.center&&e.center.lon;
     if(lat==null||lng==null)return;
     let name=t['name:ar']||t.name||t['name:en']||'';
     const dn=/dent/i.test((am||'')+(hc||'')+(t['healthcare:speciality']||''))||/dent|أسنان|اسنان|ابتسام|smile/i.test(name);
-    if(!name){if(!dn)return;name='عيادة أسنان (بدون اسم)'}
+    if(!name){if(isH)name='مستشفى (بدون اسم)';else if(dn)name='عيادة أسنان (بدون اسم)';else return}
     if(known.some(k=>hav([k.lat,k.lng],[lat,lng])<0.05))return;
     let area=String(t['addr:suburb']||t['addr:neighbourhood']||t['addr:district']||'').replace(/^حي\s+/,'');
     if(!area){let bd=3;places.forEach(p=>{const d=hav(p.p,[lat,lng]);if(d<bd){bd=d;area=p.n}})}
     const id='osm:'+e.type+'/'+e.id;
     if(!have.has(id))added++;
-    have.set(id,{id,name,area,lat,lng,phone:String(t.phone||t['contact:phone']||'').split(';')[0].trim(),dn,h:parseOH(t.opening_hours),oh:t.opening_hours||'',src:'o',t:Date.now()});
+    have.set(id,{id,name,area,lat,lng,k:isH?'h':'',phone:String(t.phone||t['contact:phone']||'').split(';')[0].trim(),dn,h:parseOH(t.opening_hours),oh:t.opening_hours||'',src:'o',t:Date.now()});
   });
   S.found=[...have.values()];
   if(S.found.length>500){const ref=new Set(S.visits.map(v=>v.cid).concat(S.plan,Object.keys(S.dent)));S.found.sort((a,b)=>((ref.has(b.id)?1:0)-(ref.has(a.id)?1:0))||((b.t||0)-(a.t||0)));S.found=S.found.slice(0,500)}
@@ -451,11 +469,11 @@ function ingest(j){
 }
 async function find(force){
   const H=S.herePt,R=Math.min(+S.rad||5,10)*1000,lf=S.lastFind;
-  if(!force&&lf&&hav(lf.pt,H)<0.3&&Date.now()-lf.at<6e5&&lf.rad>=R){toast('نتايج البحث حديثة');return}
+  if(!force&&lf&&lf.v===3&&lf.w===!!S.wide&&hav(lf.pt,H)<0.3&&Date.now()-lf.at<6e5&&lf.rad>=R){toast('نتايج البحث حديثة');return}
   const b=$('#find');b.disabled=true;b.textContent='بدوّر…';
   try{
-    const n=ingest(await overpass(buildQuery(H,R)));
-    S.lastFind={pt:H,at:Date.now(),rad:R};mapDirty=true;
+    const n=ingest(await overpass(buildQuery(H,R,S.wide)));
+    S.lastFind={pt:H,at:Date.now(),rad:R,v:3,w:!!S.wide};mapDirty=true;
     save(n?'لقيت '+n+' عيادة جديدة حواليك':'مفيش عيادات جديدة في النطاق ده');
   }catch(e){toast('سيرفرات الخريطة مشغولة دلوقتي ('+(e&&e.message||'الشبكة')+'). جرّب تاني بعد دقيقة، أو نطاق أصغر.')}
   b.disabled=false;b.textContent='🔍 دوّر على عيادات حواليّا';
@@ -532,7 +550,7 @@ function card(c){
   const srcTxt=c.src==='o'?'OpenStreetMap':c.src==='m'?'مضافة يدويًا':'جوجل مابس';
   return '<article class="c" id="c-'+esc(c.id)+'"><div class="row"><h3>'+esc(c.name)+'</h3><span class="km">'+km(c.d)+'</span></div>'+
   '<div class="row"><span class="'+c.o.k+'">'+esc(c.o.t)+'</span><span class="chip" style="background:'+sc+'">'+sn+'</span></div>'+
-  '<div class="meta">'+esc(c.area||'حي غير محدد')+' · '+(c.dn?'🦷 فيه أسنان':'مش مؤكد فيه أسنان')+(c.phone?' · <a href="tel:'+esc(c.phone)+'">'+esc(c.phone)+'</a>':'')+'</div>'+
+  '<div class="meta">'+esc(c.area||'حي غير محدد')+' · '+(c.k==='h'?'🏥 مستشفى':c.dn?'🦷 فيه أسنان':'مش مؤكد فيه أسنان')+(c.phone?' · <a href="tel:'+esc(c.phone)+'">'+esc(c.phone)+'</a>':'')+'</div>'+
   (v?'<div class="meta">آخر زيارة: '+esc(fmtDay(v.date))+(v.person?' · '+esc(v.person):'')+(v.next?' · متابعة '+esc(v.next):'')+'</div>':'')+
   '<div class="meta">المصدر: '+srcTxt+' · <a target="_blank" rel="noopener" href="'+esc(gmUrl(c))+'">افتح في جوجل مابس ↗</a></div>'+
   '<div class="acts"><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl(c))+'">الطريق ↗</a><button class="btn" data-rec="'+esc(c.id)+'">🎙 ابدأ زيارة</button><button class="btn" data-v="'+esc(c.id)+'">سجّل يدوي</button><button class="btn" data-pl="'+esc(c.id)+'">'+(inPlan?'✓ في الخطة':'+ للخطة')+'</button><button class="btn" data-h="'+esc(c.id)+'">أنا هنا</button><button class="btn" data-dn="'+esc(c.id)+'">'+(c.dn?'مفيهوش أسنان؟':'فيه أسنان؟')+'</button></div></article>';
@@ -856,6 +874,7 @@ $('#rcl').onchange=()=>{$('#rnewl').hidden=$('#rcl').value!=='__new';setDefaultS
 for(const id of ['#rnew','#rper','#vst','#vnx','#vnt','#rep','#tx'])$(id).addEventListener('input',onEdit);
 $('#lang').onchange=e=>{S.lang=e.target.value;persist();if(rs==='recording')listen()};
 $('#ctx').oninput=e=>{S.ctx=e.target.value;persist()};
+$('#wide').onchange=e=>{S.wide=e.target.checked;S.lastFind=null;persist();toast(S.wide?'البحث الأوسع شغّال. دوس «دوّر» تاني':'رجعنا للبحث العادي')};
 $('#key').oninput=e=>{try{localStorage.setItem('visitsKey',e.target.value.trim())}catch(_){}};
 $('#bkCopy').onclick=e=>{const o=Object.assign({app:'visits',v:1,at:Date.now()},S);copy(JSON.stringify(o),e.currentTarget)};
 $('#bkRestore').onclick=()=>{
@@ -877,7 +896,7 @@ setInterval(()=>{if(rs==='recording')draft()},5000);
 setInterval(render,60000);
 
 /* ---------- init ---------- */
-$('#ctx').value=S.ctx||'';$('#key').value=getKey();$('#lang').value=S.lang||'ar-SA';
+$('#ctx').value=S.ctx||'';$('#wide').checked=!!S.wide;$('#key').value=getKey();$('#lang').value=S.lang||'ar-SA';
 const dr=jget('lv-draft',null);
 render();
 fillRecClinics();
