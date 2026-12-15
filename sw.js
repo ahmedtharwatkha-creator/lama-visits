@@ -1,5 +1,5 @@
 /* زيارات لما: network-first, falls back to cache when offline. Only handles this app's own files. */
-const C='lv-v1';
+const C='lv-v2';
 const CORE=['./','./manifest.json','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)).catch(()=>{}));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('lv-')&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
