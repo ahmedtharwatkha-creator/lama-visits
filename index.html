@@ -175,6 +175,18 @@ header h1{color:var(--pri)!important}
 .inst .x{background:none;border:0;font-size:18px;color:var(--mut);min-width:40px;min-height:40px}
 
 .tgsel{width:auto;min-height:40px;border-radius:99px;padding:4px 14px;font-weight:600;border-color:var(--pri);color:var(--pri);background:var(--pri-soft);max-width:100%}
+.mapbox{position:relative}
+.mctl{display:grid;gap:6px}
+.mctl button{width:42px;height:42px;border-radius:12px;border:0;background:var(--card);color:var(--ink);font-size:20px;box-shadow:0 2px 8px rgb(0 0 0/.18)}
+.hood{position:absolute;z-index:500;top:10px;right:10px;left:62px;width:max-content;max-width:calc(100% - 72px);margin-inline-start:auto;background:var(--card);color:var(--ink);border-radius:12px;padding:7px 12px;font-size:13.5px;box-shadow:0 2px 10px rgb(0 0 0/.18);direction:rtl;pointer-events:none}
+.hood b{color:var(--pri)}
+.leaflet-container{background:light-dark(#eef1f3,#1a2028);font-family:inherit}
+.leaflet-bar a{width:38px!important;height:38px!important;line-height:38px!important;border-radius:10px!important}
+.leaflet-bar{border:0!important;box-shadow:0 2px 8px rgb(0 0 0/.18)!important;border-radius:12px!important;overflow:hidden}
+.livedot{animation:pulse 2s infinite}
+.mapbox.fs{position:fixed;inset:0;z-index:2500;margin:0;border-radius:0;border:0}
+.mapbox.fs #map,.mapbox.fs #cmap{height:100dvh!important}
+body.mapfs{overflow:hidden}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -794,6 +806,47 @@ function card(c){
   '<div class="src">المصدر: '+srcTxt+'</div></article>';
 }
 
+
+/* ---------- modern map: tiles, my-location, follow, fullscreen, current district ---------- */
+const isDark=()=>{const m=document.documentElement.dataset.mode;return m==='dark'||(m!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
+const MAPS=[];let watchId=null,live=null,liveMk=[],lastRev=null,revBusy=false,hoodTxt='';
+function tileUrl(){return 'https://{s}.basemaps.cartocdn.com/rastertiles/'+(isDark()?'dark_all':'voyager')+'/{z}/{x}/{y}{r}.png'}
+function modernMap(m){
+  m._tl=L.tileLayer(tileUrl(),{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'}).addTo(m);
+  m.zoomControl.setPosition('bottomleft');
+  const C=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.DomUtil.create('div','mctl');
+    d.innerHTML='<button type="button" data-mc="me" title="مكاني">◎</button><button type="button" data-mc="fs" title="ملء الشاشة">⛶</button>';
+    L.DomEvent.disableClickPropagation(d);
+    d.onclick=e=>{const b=e.target.closest('[data-mc]');if(!b)return;if(b.dataset.mc==='me')followMe(m);else toggleFs(m)};return d}});
+  new C().addTo(m);
+  const H=L.DomUtil.create('div','hood',m.getContainer());H.innerHTML=hoodTxt;H.hidden=!hoodTxt;m._hood=H;
+  MAPS.push(m);
+}
+function toggleFs(m){const box=m.getContainer().closest('.mapbox');box.classList.toggle('fs');document.body.classList.toggle('mapfs',box.classList.contains('fs'));setTimeout(()=>m.invalidateSize(),60)}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const b=document.querySelector('.mapbox.fs');if(b){b.classList.remove('fs');document.body.classList.remove('mapfs');MAPS.forEach(m=>m.invalidateSize())}}});
+function setHood(t){hoodTxt=t;MAPS.forEach(m=>{if(m._hood){m._hood.innerHTML=t;m._hood.hidden=!t}})}
+async function revGeo(p){
+  if(revBusy)return;if(lastRev&&hav(lastRev.p,p)<0.15&&Date.now()-lastRev.t<6e4)return;revBusy=true;
+  try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=ar&lat='+p[0]+'&lon='+p[1]);const j=await r.json(),a=j.address||{};
+    const hood=dname(a.neighbourhood||a.suburb||a.quarter||a.city_district||a.residential||''),city=a.city||a.town||a.village||a.county||'';
+    lastRev={p,t:Date.now()};setHood('📍 إنت دلوقتي في '+(hood?'<b>حي '+esc(hood)+'</b>':'<b>'+esc(city||'مكان غير معروف')+'</b>')+(hood&&city?' · '+esc(city):''));
+  }catch(e){}revBusy=false;
+}
+function followMe(m){
+  if(!navigator.geolocation){toast('المتصفح مش بيدعم تحديد الموقع');return}
+  m._follow=true;if(live)m.setView(live.p,Math.max(m.getZoom(),16));
+  if(watchId!=null)return;
+  toast('بيحدد مكانك… والخريطة هتمشي معاك');
+  watchId=navigator.geolocation.watchPosition(pos=>{
+    const p=[pos.coords.latitude,pos.coords.longitude],acc=Math.round(pos.coords.accuracy||0),first=!live;live={p,acc};
+    liveMk.forEach(x=>x.remove());liveMk=[];
+    MAPS.forEach(mm=>{liveMk.push(L.circle(p,{radius:acc,color:'#2a7de1',weight:1,fillOpacity:.1,interactive:false}).addTo(mm));liveMk.push(L.circleMarker(p,{radius:8,color:'#fff',weight:3,fillColor:'#2a7de1',fillOpacity:1,className:'livedot'}).bindTooltip('إنت هنا').addTo(mm));if(mm._follow)mm.setView(p,first?16:Math.max(mm.getZoom(),15),{animate:!first})});
+    if(first||hav(S.herePt,p)>0.3){setHere(p,'موقعك الحالي','gps',acc);persist();if(first)render()}
+    revGeo(p);
+  },e=>{toast(e.code===1?'الموقع مش مسموح. اسمح بيه من إعدادات Chrome للموقع.':'ما قدرتش أحدد مكانك');watchId=null},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+  MAPS.forEach(mm=>{if(!mm._dragHook){mm._dragHook=1;mm.on('dragstart',()=>{mm._follow=false})}});
+}
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>MAPS.forEach(m=>m._tl.setUrl(tileUrl())))}catch(e){}
 /* map + radar */
 function popupHtml(c){return '<b>'+esc(c.name)+'</b><br>'+km(c.d)+' · <span class="'+c.o.k+'">'+esc(c.o.t)+'</span><div class="acts"><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl(c))+'">الطريق ↗</a><button class="btn" data-pa="rec" data-id="'+esc(c.id)+'">🎙 زيارة</button><button class="btn" data-pa="go" data-id="'+esc(c.id)+'">التفاصيل</button></div>'}
 function refreshViz(){
@@ -805,7 +858,7 @@ function refreshViz(){
   if(!window.L){$('#map').innerHTML='<p class="empty">الخريطة محتاجة إنترنت. جرّب «رادار».</p>';return}
   if(!map){
     map=L.map('map').setView(VIZ.H,14);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+    modernMap(map);
     layer=L.layerGroup().addTo(map);
     map.on('popupopen',e=>{e.popup.getElement().querySelectorAll('[data-pa]').forEach(b=>{b.onclick=()=>{map.closePopup();act({[b.dataset.pa]:b.dataset.id})}})});
     mapDirty=true;
@@ -815,6 +868,7 @@ function refreshViz(){
   VIZ.list.forEach(c=>{const col=mcol(c);L.circleMarker([c.lat,c.lng],{radius:c.dn?9:7,color:c.o.open?'#fff':col,weight:c.o.open?2:3,fillColor:c.o.open?col:'#fff',fillOpacity:1}).bindPopup(popupHtml(c)).addTo(layer)});
   if(S.acc>0)L.circle(H,{radius:S.acc,color:'#e3a13c',weight:1,fillOpacity:.12}).addTo(layer);
   L.circleMarker(H,{radius:8,color:'#fff',weight:3,fillColor:'#e3a13c',fillOpacity:1}).addTo(layer);
+  if(!hoodTxt)revGeo(H);
   if(mapDirty){const R=+S.rad||5;map.fitBounds(L.latLng(H).toBounds(R*2000),{maxZoom:16,animate:false});mapDirty=false}
 }
 function drawRadar(list,H){
@@ -1224,7 +1278,7 @@ function drawCityMap(rows){
   if(!window.L){$('#cmap').innerHTML='<p class="empty">الخريطة محتاجة إنترنت.</p>';return}
   if(!cmap){
     cmap=L.map('cmap');
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(cmap);
+    modernMap(cmap);
     clayer=L.layerGroup().addTo(cmap);
     cmap.on('click',e=>{if(!cPick)return;cPick=false;setHere([+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)],'نقطة اخترتها على الخريطة','manual',0);save('اتحددت نقطة البداية ✓')});
     cmap.on('popupopen',e=>{e.popup.getElement().querySelectorAll('[data-cpa]').forEach(b=>{b.onclick=()=>{cmap.closePopup();cAct({[b.dataset.cpa]:b.dataset.i})}})});
@@ -1391,7 +1445,7 @@ function openTheme(){
   const T=getTheme();
   $('#frm').innerHTML='<h2>🎨 الألوان والثيم</h2><div class="sw">'+THEMES.map(([k,n,c])=>'<button type="button" data-th="'+k+'" aria-pressed="'+(T.t===k)+'"><i style="background:'+c+'"></i>'+n+'</button>').join('')+'</div><h2 style="font-size:16px;margin-top:6px">الوضع</h2><div class="chips">'+MODES.map(([k,n])=>'<button type="button" class="tg" data-md="'+k+'" aria-pressed="'+(T.m===k)+'">'+n+'</button>').join('')+'</div><p class="note">«تلقائي» بيمشي مع إعداد الموبايل أو الكمبيوتر (نهاري/ليلي).</p><div class="acts"><button class="btn p" value="ok">تمام</button></div>';
   $('#frm').onclick=e=>{const b=e.target.closest('[data-th],[data-md]');if(!b)return;const T=getTheme();if(b.dataset.th)T.t=b.dataset.th;if(b.dataset.md)T.m=b.dataset.md;applyTheme(T);
-    $$('#frm [data-th]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.th===T.t));$$('#frm [data-md]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.md===T.m));mapDirty=true;cMapDirty=true};
+    $$('#frm [data-th]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.th===T.t));$$('#frm [data-md]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.md===T.m));mapDirty=true;cMapDirty=true;MAPS.forEach(m=>m._tl.setUrl(tileUrl()))};
   const d=$('#dlg');d.onclose=()=>{$('#frm').onclick=null};d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}
 }
 $('#themeBtn').onclick=openTheme;
