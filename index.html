@@ -187,6 +187,7 @@ header h1{color:var(--pri)!important}
 .mapbox.fs{position:fixed;inset:0;z-index:2500;margin:0;border-radius:0;border:0}
 .mapbox.fs #map,.mapbox.fs #cmap{height:100dvh!important}
 body.mapfs{overflow:hidden}
+.pill.ai{background:linear-gradient(135deg,var(--pri),#7b62c4);color:#fff;border:0}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -306,6 +307,8 @@ body.mapfs{overflow:hidden}
     </select>
     <button class="pill" id="find">🔍 دوّر على عيادات حواليّا</button>
     <a class="pill" id="gmNear" target="_blank" rel="noopener">جوجل مابس ↗</a>
+    <button class="pill ai" id="aiBtn">✨ مساعد</button>
+    <button class="pill" id="reqBtn">💡 اطلب تطوير</button>
     <button class="pill" id="themeBtn" aria-label="الألوان والثيم">🎨 الألوان</button>
   </div>
   <div class="loc"><span id="locline"></span> <button id="pasteBtn">غيّر المكان / ابحث عن حي</button></div>
@@ -1588,8 +1591,8 @@ function openPin(){
 async function loadTeam(){
   const {fs,db}=FB;$('#teamBody').innerHTML='<p class="note">بيحمّل بيانات الفريق…</p>';
   try{
-    const [us,vs]=await Promise.all([fs.getDocs(fs.collection(db,'users')),fs.getDocs(fs.collection(db,'visits'))]);
-    TEAM={users:us.docs.map(d=>({uid:d.id,...d.data()})),visits:vs.docs.map(d=>{const x=d.data();let v={};try{v=JSON.parse(x.json)}catch(e){}return {...x,doc:d.id,v}}),at:Date.now()};
+    const [us,vs,rq]=await Promise.all([fs.getDocs(fs.collection(db,'users')),fs.getDocs(fs.collection(db,'visits')),fs.getDocs(fs.collection(db,'requests')).catch(()=>({docs:[]}))]);
+    TEAM={reqs:rq.docs.map(d=>({id:d.id,...d.data()})),users:us.docs.map(d=>({uid:d.id,...d.data()})),visits:vs.docs.map(d=>{const x=d.data();let v={};try{v=JSON.parse(x.json)}catch(e){}return {...x,doc:d.id,v}}),at:Date.now()};
   }catch(e){$('#teamBody').innerHTML='<p class="note cl">ما قدرتش أجيب بيانات الفريق ('+esc(e.code||e.message)+').</p>';return}
   renderTeam();
 }
@@ -1603,6 +1606,8 @@ function renderTeam(){
   const mx=Math.max(1,...per.map(p=>p.n));
   let h='';
   if(pend.length)h+='<div class="dh"><h2>حسابات مستنية موافقتك</h2><span class="note">'+pend.length+'</span></div><div class="list">'+pend.map(u=>{const old=U.find(o=>o.uid!==u.uid&&o.phone===u.phone&&o.approved);return '<article class="c sel"><div class="row"><h3>'+esc(u.name)+'</h3><span class="km">'+esc(showPhone(u.phone))+'</span></div><div class="meta">طلب الحساب: '+esc(tsTxt(u.createdAt)||'—')+'</div>'+(old?'<div class="meta cl">الرقم ده كان ليه حساب قديم باسم «'+esc(old.name)+'». لو نسي الرقم السري وعمل حساب جديد، انقل بياناته.</div>':'')+'<div class="acts"><button class="btn p" data-tap="'+u.uid+'">وافق</button>'+(old?'<button class="btn" data-tmv="'+u.uid+'" data-old="'+old.uid+'">وافق وانقل بياناته القديمة</button>':'')+'</div><div class="acts2"><button data-trj="'+u.uid+'">ارفض</button></div></article>'}).join('')+'</div>';
+  const RQ=(TEAM.reqs||[]).sort((a,b)=>((b.at&&b.at.__ts)||(b.at&&b.at.seconds)||0)-((a.at&&a.at.__ts)||(a.at&&a.at.seconds)||0)),RN=RQ.filter(r=>r.status==='new');
+  h+='<div class="dh"><h2>💡 طلبات التطوير</h2><span class="note">'+RN.length+' جديد · '+RQ.filter(r=>r.status==='ok').length+' موافق عليه</span></div>'+(RQ.length?'<div class="list">'+RQ.slice(0,30).map(r=>'<article class="c'+(r.status==='new'?' sel':'')+'"><div class="row"><b>'+esc(r.name)+'</b><span class="chip" style="background:'+(r.status==='ok'?'#3c9a64':r.status==='no'?'#c05454':'#d08a2e')+'">'+(r.status==='ok'?'موافق ✓':r.status==='no'?'مرفوض':'جديد')+'</span></div><div class="meta" style="white-space:pre-wrap;color:var(--ink)">'+esc(r.text)+'</div><div class="meta">'+esc(tsTxt(r.at))+'</div>'+(r.status==='new'?'<div class="acts"><button class="btn p" data-rqok="'+r.id+'">وافق</button><button class="btn" data-rqno="'+r.id+'">ارفض</button></div>':'')+(r.status==='ok'?'<div class="acts2"><button data-rqcp="'+r.id+'">انسخ الطلب عشان تبعته لـ Claude</button></div>':'')+'</article>').join('')+'</div>':'<p class="note">مفيش طلبات لسه.</p>');
   h+='<div class="dh"><h2>المناديب</h2><span class="note">آخر تحديث '+ago(TEAM.at)+' · <button class="lnk" data-tre="1">حدّث</button></span></div>';
   h+='<div class="chips" style="margin-bottom:14px">'+[['today','النهارده'],['week','الأسبوع ده'],['month','الشهر ده'],['all','الكل']].map(([k,n])=>'<button class="tg" data-tpr="'+k+'" aria-pressed="'+(tPeriod===k)+'">'+n+'</button>').join('')+'</div>';
   h+='<div class="stats"><div class="stat"><b>'+V.length+'</b><span>زيارة في الفترة دي</span></div><div class="stat"><b>'+per.filter(p=>p.n).length+'/'+per.length+'</b><span>مندوب اشتغل</span></div><div class="stat"><b>'+V.filter(x=>x.status==='won').length+'</b><span>عميل جديد ✓</span></div></div>';
@@ -1620,7 +1625,9 @@ async function tAct(D){
     if(D.tpr){tPeriod=D.tpr;renderTeam();return}
     if('trp' in D){tRep=D.trp;renderTeam();const s=$('#tRepSel');if(s)s.scrollIntoView({behavior:'smooth',block:'center'});return}
     if(D.tov){tOpenV=tOpenV===D.tov?'':D.tov;renderTeam();return}
-    if(D.tap){await fs.updateDoc(fs.doc(db,'users',D.tap),{approved:true});toast('اتوافق على الحساب ✓')}
+    if(D.rqok||D.rqno){await fs.updateDoc(fs.doc(db,'requests',D.rqok||D.rqno),{status:D.rqok?'ok':'no'});toast(D.rqok?'اتوافق على الطلب ✓':'اترفض الطلب')}
+    else if(D.rqcp){const r=TEAM.reqs.find(x=>x.id===D.rqcp);copy('طلب تطوير لصفحة زيارات لما (lama-visits) من '+r.name+':\n'+r.text);toast('اتنسخ ✓ الصقه لـ Claude');return}
+    else if(D.tap){await fs.updateDoc(fs.doc(db,'users',D.tap),{approved:true});toast('اتوافق على الحساب ✓')}
     else if(D.trj){if(!confirm('ترفض الطلب ده؟'))return;await fs.deleteDoc(fs.doc(db,'users',D.trj));toast('اترفض الطلب')}
     else if(D.toff){if(!confirm('توقف الحساب ده؟ مش هيقدر يدخل لحد ما توافق عليه تاني.'))return;await fs.updateDoc(fs.doc(db,'users',D.toff),{approved:false});toast('اتوقف الحساب')}
     else if(D.tmv){
@@ -1634,8 +1641,61 @@ async function tAct(D){
     TEAM=null;loadTeam();
   }catch(e){toast('ما نفعش ('+(e.code||e.message)+')')}
 }
-document.body.addEventListener('click',e=>{const t=e.target.closest('[data-tre],[data-tpr],[data-trp],[data-tov],[data-tap],[data-trj],[data-toff],[data-tmv]');if(t)tAct(t.dataset)});
+document.body.addEventListener('click',e=>{const t=e.target.closest('[data-rqok],[data-rqno],[data-rqcp],[data-tre],[data-tpr],[data-trp],[data-tov],[data-tap],[data-trj],[data-toff],[data-tmv]');if(t)tAct(t.dataset)});
 
+
+/* ---------- ✨ assistant (rule-based Arabic intent) ---------- */
+const AN=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْـ]/g,'').toLowerCase();
+function openAI(){
+  $('#frm').innerHTML='<h2>✨ قولّي عايز إيه</h2><label>اكتب أو اتكلم (🎤 في الكيبورد)<textarea name="q" rows="3" placeholder="مثلًا: عيادات أسنان مفتوحة دلوقتي قريبة مني في ٢ كم\nأو: وريني أحياء الخرج الأكتر عيادات\nأو: العيادات اللي عايزة متابعة"></textarea></label><div class="chips">'+['عيادات أسنان مفتوحة قريبة مني','العيادات اللي ما زرتهاش في ٣ كم','أحياء جدة الأكتر عيادات','الأحياء القريبة مني','زياراتي','ابدأ زيارة'].map(x=>'<button type="button" class="tg" data-ex="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div><div class="acts"><button class="btn p" value="ok">نفّذ</button><button class="btn" value="cancel" formnovalidate>إلغاء</button></div>';
+  $('#frm').onclick=e=>{const b=e.target.closest('[data-ex]');if(b){$('#frm textarea').value=b.dataset.ex}};
+  const d=$('#dlg');d.onclose=()=>{$('#frm').onclick=null;if(d.returnValue!=='ok')return;const q=String(new FormData($('#frm')).get('q')||'').trim();if(q)runAI(q)};
+  d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}setTimeout(()=>{const t=$('#frm textarea');t&&t.focus()},50);
+}
+function runAI(raw){
+  const q=AN(raw),done=[];
+  const num=(()=>{const m=raw.replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).match(/(\d+(?:\.\d+)?)\s*(كم|كيلو|km)/i);return m?+m[1]:null})();
+  let city=null;for(const r in KSA)for(const n of KSA[r])if(q.includes(AN(n).replace(/^ال/,''))&&AN(n).length>2&&(!city||n.length>city.length))city=n;
+  const hoodM=raw.match(/حي\s+([^\s،,.]+(?:\s+[^\s،,.]+)?)/);
+  const st=[['متابع','follow'],['عرض سعر','quote'],['مهتم','int'],['عميل','won'],['غير مهتم','no'],['ما زرت','new'],['مزرتش','new'],['لم ازر','new'],['اللي مش متزار','new'],['زياره اولي','first']].find(([k])=>q.includes(AN(k)));
+  const wantCity=/احياء|الاحياء|مدينه|محافظه|مناطق/.test(q)||(city&&!/قريب|حوالي|جنبي/.test(q));
+  if(/ابدا زياره|سجل زياره|زياره جديده|اسجل/.test(q)){showTab('rec');done.push('فتحت «زيارة»');}
+  else if(/زياراتي|السجل|سجلي/.test(q)){showTab('log');done.push('فتحت «السجل»')}
+  else if(/خطتي|الخطه/.test(q)){showTab('plan');done.push('فتحت «الخطة»')}
+  else if(/الفريق|المناديب/.test(q)&&isAdmin()){showTab('team');done.push('فتحت «الفريق»')}
+  else if(wantCity||(/احياء/.test(q))){
+    showTab('city');
+    if(num){S.cityR=[5,10,15,20,30,40].reduce((a,b)=>Math.abs(b-num)<Math.abs(a-num)?b:a);persist();done.push('نطاق '+S.cityR+' كم')}
+    if(/اكتر|اكثر/.test(q)){$('#cSort').value=/اسنان/.test(q)?'den':'many';done.push('ترتيب: '+(/اسنان/.test(q)?'الأكتر أسنان':'الأكتر عيادات'))}
+    else if(/سواق|عربيه/.test(q)){$('#cSort').value='drive';done.push('ترتيب: الأقرب بالسواقة')}
+    else $('#cSort').value='near';
+    if(/فيها عيادات|فيه عيادات/.test(q)){cHide=true;$('#cHide').setAttribute('aria-pressed',true);done.push('الأحياء اللي فيها عيادات بس')}
+    if(city&&!/قريب|حوالي|جنبي/.test(q)){$('#cName').value=city;loadCity(city,false);done.push('مدينة: '+city)}else{loadNear(false);done.push('الأحياء القريبة منك')}
+    if(hoodM){$('#cQ').value=hoodM[1].replace(/^ال/,'');done.push('حي: '+hoodM[1])}
+  }else{
+    showTab('near');
+    fOpen=/مفتوح|شغال|فاتح/.test(q);$('#tOpen').setAttribute('aria-pressed',fOpen);if(fOpen)done.push('مفتوح دلوقتي');
+    fDen=/اسنان/.test(q);$('#tDen').setAttribute('aria-pressed',fDen);if(fDen)done.push('أسنان بس');
+    $('#fs').value=st?st[1]:'';if(st)done.push('الحالة: '+ST[st[1]][0]);
+    if(num){S.rad=[1,2,3,5,10].reduce((a,b)=>Math.abs(b-num)<Math.abs(a-num)?b:a);mapDirty=true;done.push('نطاق '+S.rad+' كم')}
+    const qm=raw.match(/(?:اسمها|اسمه|ابحث عن|دور على|دوّر على)\s+(.+)/);$('#q').value=qm?qm[1].trim():/مستشف/.test(q)?'مستشفى':'';if($('#q').value)done.push('بحث: '+$('#q').value);
+    S.focus='';listLimit=40;
+    if(hoodM){geocode(hoodM[0]+(city?' '+city:'')).then(g=>{if(g){setHere(g.pt,g.label,'manual',0);save('اتنقلت لـ'+g.label);find(false)}else toast('ما لقيتش '+hoodM[0])});done.push(hoodM[0])}
+    else if(/قريب|حوالي|جنبي|مكاني|موقعي/.test(q)){locate(true,true);done.push('من موقعك')}
+    if(/دور|ابحث|هات|جيب/.test(q)&&!hoodM)find(false);
+    persist();render();window.scrollTo({top:0,behavior:'smooth'});
+  }
+  toast(done.length?'✨ '+done.join(' · '):'✨ ما فهمتش قوي. جرّب تقول: «عيادات أسنان مفتوحة قريبة مني»');
+}
+
+/* ---------- 💡 feature requests ---------- */
+function openReq(){
+  $('#frm').innerHTML='<h2>💡 اطلب تطوير</h2><label>عايز إيه يتضاف أو يتغيّر في الصفحة؟<textarea name="t" rows="4" required placeholder="مثلًا: عايز أقدر أصوّر كارت الدكتور وأحفظه مع الزيارة"></textarea></label><p class="note">طلبك هيوصل للمدير، ولو وافق عليه هيتنفذ.</p><div class="acts"><button class="btn p" value="ok">ابعت</button><button class="btn" value="cancel" formnovalidate>إلغاء</button></div>';
+  const d=$('#dlg');d.onclose=async()=>{if(d.returnValue!=='ok')return;const t=String(new FormData($('#frm')).get('t')||'').trim();if(!t)return;
+    try{const {fs,db}=FB;await fs.addDoc(fs.collection(db,'requests'),{uid:USER.uid,name:PROFILE.name||'',phone:PROFILE.phone||'',text:t.slice(0,2000),status:'new',at:fs.serverTimestamp()});toast('اتبعت طلبك للمدير ✓')}catch(e){toast('ما اتبعتش ('+(e.code||e.message)+')')}};
+  d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}
+}
+$('#aiBtn').onclick=openAI;$('#reqBtn').onclick=openReq;
 /* account wiring + boot */
 $('#gForm').onsubmit=gSubmit;
 $$('#gTabs .tg').forEach(b=>b.onclick=()=>gSetMode(b.dataset.gm));
