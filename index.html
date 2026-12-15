@@ -174,6 +174,7 @@ header h1{color:var(--pri)!important}
 .inst div{flex:1;display:grid;line-height:1.5}.inst small{color:var(--mut)}
 .inst .x{background:none;border:0;font-size:18px;color:var(--mut);min-width:40px;min-height:40px}
 
+.tgsel{width:auto;min-height:40px;border-radius:99px;padding:4px 14px;font-weight:600;border-color:var(--pri);color:var(--pri);background:var(--pri-soft);max-width:100%}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -328,8 +329,7 @@ header h1{color:var(--pri)!important}
 
 <section id="v-city" hidden>
   <div class="card stack" id="cCtl">
-    <div class="chips" id="cQuick"></div>
-    <select id="cGov" aria-label="محافظات السعودية"></select>
+    <div class="chips crow"><span class="chips" id="cQuick"></span><select id="cGov" class="tgsel" aria-label="كل مدن السعودية"></select></div>
     <div class="tools" style="margin:0">
       <input id="cName" type="search" placeholder="أو اكتب اسم مدينة (مثلًا: أبها)" autocomplete="off">
       <select id="cR" aria-label="حجم المنطقة حوالين المدينة"><option value="5">نطاق ٥ كم</option><option value="10">نطاق ١٠ كم</option><option value="15">نطاق ١٥ كم</option><option value="20">نطاق ٢٠ كم</option><option value="30">نطاق ٣٠ كم</option><option value="40">نطاق ٤٠ كم</option></select>
@@ -1172,7 +1172,7 @@ async function fetchDrive(){
 }
 const drvTxt=d=>d&&d.km!=null?'🚗 '+d.km.toFixed(1)+' كم · '+(d.min<60?d.min+' د':Math.floor(d.min/60)+' س '+(d.min%60)+' د'):'';
 function renderCity(){
-  if(!$('#cGov').options.length)$('#cGov').innerHTML='<option value="">🇸🇦 كل محافظات السعودية ('+Object.values(KSA).reduce((a,x)=>a+x.length,0)+') — اختار…</option>'+Object.entries(KSA).map(([r,l])=>'<optgroup label="'+esc(r)+'">'+l.map(n=>'<option>'+esc(n)+'</option>').join('')+'</optgroup>').join('');
+  if(!$('#cGov').options.length)$('#cGov').innerHTML='<option value="">🏙️ كل المدن ▾</option>'+Object.entries(KSA).map(([r,l])=>'<optgroup label="'+esc(r)+'">'+l.map(n=>'<option>'+esc(n)+'</option>').join('')+'</optgroup>').join('');
   $('#cGov').value=CITY&&!CITY.near&&cityRegion(CITY.name)?CITY.name:'';
   $('#cQuick').innerHTML='<button class="tg near" data-cnear="1" aria-pressed="'+!!(CITY&&CITY.near)+'">📍 الأحياء القريبة مني</button>'+CITY_QUICK.map(n=>'<button class="tg" data-cq="'+esc(n)+'" aria-pressed="'+!!(CITY&&!CITY.near&&CITY.name===n)+'">'+esc(n)+'</button>').join('');
   const src=S.hereSrc==='gps'?'موقعك الحالي (GPS)':S.hereLabel||'مكان محدد';
