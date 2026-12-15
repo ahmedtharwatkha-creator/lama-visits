@@ -5,7 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#f4f5f3">
-<title>زيارات العيادات</title>
+<title>زيارات لما · العيادات</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="زيارات لما">
+<script>try{var T=JSON.parse(localStorage.getItem('visitsTheme')||'{}');document.documentElement.dataset.theme=T.t||'calm';document.documentElement.dataset.mode=T.m||'auto'}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
@@ -141,6 +148,31 @@ details.card summary{font-weight:700;cursor:pointer;min-height:36px}
 details[open] summary{margin-bottom:14px}
 footer{padding:14px 0 60px}
 
+
+/* themes */
+html[data-theme=calm]{--pri:light-dark(#2a6688,#7cb3d4);--pri-soft:light-dark(#eaf2f6,#1b2d39);--bg:light-dark(#f4f5f3,#10151a);--hd:light-dark(#eaf2f6,#1b2d39)}
+html[data-theme=teal]{--pri:light-dark(#1d7a6b,#6fc7b8);--pri-soft:light-dark(#e3f2ee,#16312d);--bg:light-dark(#f1f6f4,#10151a);--hd:light-dark(#e3f2ee,#16312d)}
+html[data-theme=royal]{--pri:light-dark(#3352b8,#8fa6f0);--pri-soft:light-dark(#e8edfb,#1d2541);--bg:light-dark(#f3f4f9,#10151a);--hd:light-dark(#e8edfb,#1d2541)}
+html[data-theme=purple]{--pri:light-dark(#6a4bb5,#b59cf0);--pri-soft:light-dark(#efe9fa,#28213d);--bg:light-dark(#f5f3f9,#10151a);--hd:light-dark(#efe9fa,#28213d)}
+html[data-theme=coral]{--pri:light-dark(#c0533a,#f0957d);--pri-soft:light-dark(#fbe9e3,#3a221c);--bg:light-dark(#f8f4f2,#10151a);--hd:light-dark(#fbe9e3,#3a221c)}
+html[data-theme=gold]{--pri:light-dark(#94661a,#e0b56a);--pri-soft:light-dark(#f6ecd8,#33291a);--bg:light-dark(#f7f5ef,#10151a);--hd:light-dark(#f6ecd8,#33291a)}
+html[data-theme=rose]{--pri:light-dark(#b23c6e,#ef8fb7);--pri-soft:light-dark(#fae7ef,#3a1f2b);--bg:light-dark(#f8f3f5,#10151a);--hd:light-dark(#fae7ef,#3a1f2b)}
+html[data-mode=light]{color-scheme:light}html[data-mode=dark]{color-scheme:dark}
+header{background:linear-gradient(135deg,var(--hd,var(--pri-soft)) 0%,var(--card) 85%)!important}
+header h1{color:var(--pri)!important}
+.stat{border-top:3px solid var(--pri)}
+.stat:nth-child(2){border-top-color:#3a9a8a}.stat:nth-child(2) b{color:#3a9a8a}
+.stat:nth-child(3){border-top-color:var(--amb)}.stat:nth-child(3) b{color:light-dark(#b9771c,#e9b25f)}
+.c{border-inline-start:4px solid var(--pri-soft)}
+.d .n{color:var(--pri)}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.sw button{border:2px solid var(--line);background:var(--card);border-radius:14px;padding:10px 8px;min-height:64px;display:grid;gap:6px;justify-items:center;font-weight:600;color:var(--ink)}
+.sw button i{width:34px;height:18px;border-radius:99px;display:block}
+.sw button[aria-pressed=true]{border-color:var(--pri);background:var(--pri-soft)}
+.inst{position:fixed;inset-inline:12px;bottom:12px;z-index:1900;max-width:560px;margin:auto;display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--pri);border-radius:18px;padding:14px 16px;box-shadow:0 10px 30px rgb(20 30 40/.18)}
+.inst img{width:44px;height:44px;border-radius:12px;flex:none}
+.inst div{flex:1;display:grid;line-height:1.5}.inst small{color:var(--mut)}
+.inst .x{background:none;border:0;font-size:18px;color:var(--mut);min-width:40px;min-height:40px}
 /* ---- desktop / large screens: picked automatically by screen width ---- */
 .cols{display:block}
 @media (min-width:960px){
@@ -199,6 +231,7 @@ footer{padding:14px 0 60px}
     </select>
     <button class="pill" id="find">🔍 دوّر على عيادات حواليّا</button>
     <a class="pill" id="gmNear" target="_blank" rel="noopener">جوجل مابس ↗</a>
+    <button class="pill" id="themeBtn" aria-label="الألوان والثيم">🎨 الألوان</button>
   </div>
   <div class="loc"><span id="locline"></span> <button id="pasteBtn">غيّر المكان / ابحث عن حي</button></div>
 </div></header>
@@ -328,6 +361,7 @@ footer{padding:14px 0 60px}
     <label>مفتاح Anthropic API (اختياري، لزرار «جهّز التقرير هنا»)<input id="key" type="password" dir="ltr" autocomplete="off" placeholder="sk-ant-..."></label>
     <p class="note">المفتاح بيتحفظ على موبايلك بس ومش بيدخل في النسخة الاحتياطية. ما تحطش مفتاح على جهاز مش بتاعك.</p>
     <p class="note"><b>الزيارات والنصوص محفوظة على الموبايل ده بس.</b> لو مسحت بيانات Chrome أو غيّرت الموبايل هتضيع، فانسخ نسخة احتياطية كل فترة واحفظها في رسالة لنفسك.</p>
+    <button class="btn" id="instSet">📲 ثبّت التطبيق على الشاشة</button>
     <button class="btn" id="bkCopy">انسخ نسخة احتياطية</button>
     <label>استرجاع من نسخة احتياطية (الصق النص هنا)<textarea id="bkText" rows="3" dir="ltr"></textarea></label>
     <button class="btn" id="bkRestore">استرجع (بيستبدل الحالي)</button>
@@ -337,6 +371,7 @@ footer{padding:14px 0 60px}
 </div>
 
 <dialog id="dlg"><form method="dialog" id="frm"></form></dialog>
+<div class="inst" id="inst" hidden><img src="icon-192.png" alt=""><div><b>ثبّت «زيارات لما» على الشاشة</b><small id="instTxt">يفتح بضغطة زي أي تطبيق، من غير شريط المتصفح.</small></div><button class="btn p" id="instGo">ثبّت</button><button class="x" id="instX" aria-label="اقفل">✕</button></div>
 <div class="toast" id="toast"><span id="tmsg"></span><button id="tundo">تراجع</button></div>
 
 <script id="data" type="application/json">[{"id":"ChIJUz1f8oYFwhURXD4VJGu9wcQ","n":"Alaa Dental Clinic | مجمع ألاء لطب الأسنان","a":"النسيم","lat":21.376163,"lng":39.874478,"ph":"+966533103369","dn":true,"h":[[[870,1350]],[[870,1350]],[[870,1350]],[[870,1350]],[[870,1290]],[],[[870,1350]]]},
@@ -1241,6 +1276,46 @@ addEventListener('pagehide',draft);
 addEventListener('resize',debounce(()=>{if(tab==='near'&&mode==='radar')refreshViz()},200));
 setInterval(()=>{if(rs==='recording')draft()},5000);
 setInterval(render,60000);
+
+
+/* ---------- themes ---------- */
+const THEMES=[['calm','هادي','#2a6688'],['teal','نعناعي','#1d7a6b'],['royal','ملكي','#3352b8'],['purple','بنفسجي','#6a4bb5'],['coral','مرجاني','#c0533a'],['gold','ذهبي','#94661a'],['rose','وردي','#b23c6e']];
+const MODES=[['auto','تلقائي'],['light','فاتح'],['dark','داكن']];
+function getTheme(){return Object.assign({t:'calm',m:'auto'},jget('visitsTheme',{}))}
+function applyTheme(T){
+  const r=document.documentElement;r.dataset.theme=T.t;r.dataset.mode=T.m;jset('visitsTheme',T);
+  const dark=T.m==='dark'||(T.m==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=dark?'#10151a':(THEMES.find(x=>x[0]===T.t)||THEMES[0])[2];
+}
+function openTheme(){
+  const T=getTheme();
+  $('#frm').innerHTML='<h2>🎨 الألوان والثيم</h2><div class="sw">'+THEMES.map(([k,n,c])=>'<button type="button" data-th="'+k+'" aria-pressed="'+(T.t===k)+'"><i style="background:'+c+'"></i>'+n+'</button>').join('')+'</div><h2 style="font-size:16px;margin-top:6px">الوضع</h2><div class="chips">'+MODES.map(([k,n])=>'<button type="button" class="tg" data-md="'+k+'" aria-pressed="'+(T.m===k)+'">'+n+'</button>').join('')+'</div><p class="note">«تلقائي» بيمشي مع إعداد الموبايل أو الكمبيوتر (نهاري/ليلي).</p><div class="acts"><button class="btn p" value="ok">تمام</button></div>';
+  $('#frm').onclick=e=>{const b=e.target.closest('[data-th],[data-md]');if(!b)return;const T=getTheme();if(b.dataset.th)T.t=b.dataset.th;if(b.dataset.md)T.m=b.dataset.md;applyTheme(T);
+    $$('#frm [data-th]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.th===T.t));$$('#frm [data-md]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.md===T.m));mapDirty=true;cMapDirty=true};
+  const d=$('#dlg');d.onclose=()=>{$('#frm').onclick=null};d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}
+}
+$('#themeBtn').onclick=openTheme;
+applyTheme(getTheme());
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>applyTheme(getTheme()))}catch(e){}
+
+/* ---------- install as app ---------- */
+let instEvt=null;
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function showInst(force){
+  if(isStandalone()){if(force)toast('التطبيق متثبت وإنت فاتحه منه ✓');return}
+  if(!force&&jget('visitsInstX',0)>Date.now())return;
+  $('#instGo').hidden=!instEvt;
+  $('#instTxt').textContent=instEvt?'يفتح بضغطة زي أي تطبيق، من غير شريط المتصفح.':isIOS?'في Safari: دوس زرار المشاركة ⬆️ وبعدين «إضافة إلى الشاشة الرئيسية».':'من قايمة Chrome (⋮) اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».';
+  $('#inst').hidden=false;
+}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;showInst(false)});
+addEventListener('appinstalled',()=>{$('#inst').hidden=true;instEvt=null;toast('اتثبت على الشاشة ✓')});
+$('#instGo').onclick=async()=>{if(!instEvt)return;instEvt.prompt();try{const r=await instEvt.userChoice;if(r.outcome!=='accepted')jset('visitsInstX',Date.now()+864e5)}catch(e){}instEvt=null;$('#inst').hidden=true};
+$('#instX').onclick=()=>{jset('visitsInstX',Date.now()+3*864e5);$('#inst').hidden=true};
+$('#instSet').onclick=()=>{if(instEvt)$('#instGo').click();else showInst(true)};
+setTimeout(()=>{if(!instEvt)showInst(false)},2500);
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 
 /* ---------- init ---------- */
 $('#ctx').value=S.ctx||'';$('#wide').checked=!!S.wide;$('#key').value=getKey();$('#lang').value=S.lang||'ar-SA';
