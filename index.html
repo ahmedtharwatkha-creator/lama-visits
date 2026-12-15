@@ -329,6 +329,7 @@ header h1{color:var(--pri)!important}
 <section id="v-city" hidden>
   <div class="card stack" id="cCtl">
     <div class="chips" id="cQuick"></div>
+    <select id="cGov" aria-label="محافظات السعودية"></select>
     <div class="tools" style="margin:0">
       <input id="cName" type="search" placeholder="أو اكتب اسم مدينة (مثلًا: أبها)" autocomplete="off">
       <select id="cR" aria-label="حجم المنطقة حوالين المدينة"><option value="5">نطاق ٥ كم</option><option value="10">نطاق ١٠ كم</option><option value="15">نطاق ١٥ كم</option><option value="20">نطاق ٢٠ كم</option><option value="30">نطاق ٣٠ كم</option><option value="40">نطاق ٤٠ كم</option></select>
@@ -1051,6 +1052,8 @@ function goRec(id){
 
 /* ---------- cities & districts ---------- */
 const CITY_QUICK=['جدة','مكة المكرمة','الرياض','المدينة المنورة','الطائف','الدمام'];
+const KSA={"منطقة الرياض": ["الرياض", "الخرج", "الدرعية", "الدوادمي", "المجمعة", "القويعية", "وادي الدواسر", "الأفلاج", "الزلفي", "شقراء", "حوطة بني تميم", "عفيف", "السليل", "ضرماء", "المزاحمية", "رماح", "ثادق", "حريملاء", "الحريق", "الغاط", "مرات", "الدلم", "رنية"], "منطقة مكة المكرمة": ["مكة المكرمة", "جدة", "الطائف", "القنفذة", "الليث", "رابغ", "خليص", "الجموم", "الكامل", "الخرمة", "رنية", "تربة", "المويه", "ميسان", "أضم", "العرضيات", "بحرة"], "منطقة المدينة المنورة": ["المدينة المنورة", "ينبع", "العلا", "المهد", "الحناكية", "بدر", "خيبر", "العيص", "وادي الفرع"], "المنطقة الشرقية": ["الدمام", "الخبر", "الظهران", "الأحساء", "الجبيل", "القطيف", "حفر الباطن", "الخفجي", "رأس تنورة", "بقيق", "النعيرية", "قرية العليا", "العديد", "البيضاء"], "منطقة القصيم": ["بريدة", "عنيزة", "الرس", "المذنب", "البكيرية", "البدائع", "الأسياح", "النبهانية", "الشماسية", "عيون الجواء", "رياض الخبراء", "عقلة الصقور", "ضرية"], "منطقة عسير": ["أبها", "خميس مشيط", "بيشة", "النماص", "محايل عسير", "ظهران الجنوب", "تثليث", "سراة عبيدة", "رجال ألمع", "بلقرن", "أحد رفيدة", "المجاردة", "البرك", "بارق", "تنومة", "طريب"], "منطقة تبوك": ["تبوك", "الوجه", "ضباء", "تيماء", "أملج", "حقل", "البدع"], "منطقة حائل": ["حائل", "بقعاء", "الغزالة", "الشنان", "الحائط", "السليمي", "الشملي", "موقق", "سميراء"], "منطقة الحدود الشمالية": ["عرعر", "رفحاء", "طريف", "العويقيلة"], "منطقة جازان": ["جازان", "صبيا", "أبو عريش", "صامطة", "بيش", "الدرب", "العارضة", "أحد المسارحة", "فرسان", "الريث", "العيدابي", "فيفاء", "الدائر", "الطوال", "ضمد", "هروب", "الحرث"], "منطقة نجران": ["نجران", "شرورة", "حبونا", "بدر الجنوب", "يدمة", "ثار", "خباش"], "منطقة الباحة": ["الباحة", "بلجرشي", "المندق", "المخواة", "قلوة", "العقيق", "القرى", "غامد الزناد", "الحجرة", "بني حسن"], "منطقة الجوف": ["سكاكا", "القريات", "دومة الجندل", "طبرجل"]};
+const cityRegion=n=>{for(const r in KSA)if(KSA[r].includes(n))return r;return ''};
 const SECS=['الوسط','شمال','شرق','جنوب','غرب'];
 const ckey=n=>'visitsCity:'+n.trim();
 function secOf(C,p){
@@ -1059,8 +1062,9 @@ function secOf(C,p){
   return a<45||a>=315?'شمال':a<135?'شرق':a<225?'جنوب':'غرب';
 }
 async function geocodeCity(name){
-  const go=async cc=>{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=ar'+(cc?'&countrycodes=sa':'')+'&q='+encodeURIComponent(name));return r.json()};
-  let j=[];try{j=await go(true)}catch(e){}
+  const go=async(cc,q)=>{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=ar'+(cc?'&countrycodes=sa':'')+'&q='+encodeURIComponent(q||name));return r.json()};
+  let j=[];const rg=cityRegion(name);if(rg){try{j=await go(true,name+'، '+rg)}catch(e){}}
+  if(!j.length){try{j=await go(true)}catch(e){}}
   if(!j.length){try{j=await go(false)}catch(e){}}
   const g=j.find(x=>x.addresstype==='city'||x.type==='city'||x.type==='town')||j.find(x=>x.class==='place'||x.class==='boundary')||j[0];
   return g?{C:[+g.lat,+g.lon],label:String(g.display_name||name).split(/[،,]/)[0].trim()}:null;
@@ -1168,6 +1172,8 @@ async function fetchDrive(){
 }
 const drvTxt=d=>d&&d.km!=null?'🚗 '+d.km.toFixed(1)+' كم · '+(d.min<60?d.min+' د':Math.floor(d.min/60)+' س '+(d.min%60)+' د'):'';
 function renderCity(){
+  if(!$('#cGov').options.length)$('#cGov').innerHTML='<option value="">🇸🇦 كل محافظات السعودية ('+Object.values(KSA).reduce((a,x)=>a+x.length,0)+') — اختار…</option>'+Object.entries(KSA).map(([r,l])=>'<optgroup label="'+esc(r)+'">'+l.map(n=>'<option>'+esc(n)+'</option>').join('')+'</optgroup>').join('');
+  $('#cGov').value=CITY&&!CITY.near&&cityRegion(CITY.name)?CITY.name:'';
   $('#cQuick').innerHTML='<button class="tg near" data-cnear="1" aria-pressed="'+!!(CITY&&CITY.near)+'">📍 الأحياء القريبة مني</button>'+CITY_QUICK.map(n=>'<button class="tg" data-cq="'+esc(n)+'" aria-pressed="'+!!(CITY&&!CITY.near&&CITY.name===n)+'">'+esc(n)+'</button>').join('');
   const src=S.hereSrc==='gps'?'موقعك الحالي (GPS)':S.hereLabel||'مكان محدد';
   $('#cStart').textContent=src;
@@ -1321,6 +1327,7 @@ document.body.addEventListener('click',e=>{
 });
 
 /* city wiring */
+$('#cGov').onchange=e=>{const v=e.target.value;if(v){$('#cName').value=v;loadCity(v,false)}};
 $('#cGo').onclick=()=>{const v=$('#cName').value.trim();if(v)loadCity(v,false);else toast('اكتب اسم المدينة أو دوس «الأحياء القريبة مني»')};
 $('#cName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();loadCity($('#cName').value,false)}};
 $('#cR').onchange=e=>{S.cityR=+e.target.value;persist();if(CITY)CITY.near?loadNear(false):loadCity(CITY.name,false)};
