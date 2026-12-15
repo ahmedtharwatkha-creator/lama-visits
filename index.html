@@ -1408,7 +1408,7 @@ $('#instGo').onclick=async()=>{if(!instEvt)return;instEvt.prompt();try{const r=a
 $('#instX').onclick=()=>{jset('visitsInstX',Date.now()+3*864e5);$('#inst').hidden=true};
 $('#instSet').onclick=()=>{if(instEvt)$('#instGo').click();else showInst(true)};
 setTimeout(()=>{if(!instEvt)showInst(false)},2500);
-if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl||rs==='recording')return;rl=true;location.reload()})}
 
 
 /* ---------- accounts + cloud sync (Firebase) ---------- */
