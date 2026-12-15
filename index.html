@@ -450,6 +450,7 @@ function ingest(j){
     const tagOK=am==='dentist'||am==='clinic'||am==='hospital'||am==='doctors'||hc==='dentist'||hc==='clinic'||hc==='centre'||hc==='hospital'||hc==='doctor';
     if(am==='veterinary'||/veterinar|بيطر/i.test(nms))return;
     if(!tagOK&&!nameOK(nms,S.wide))return;
+    if(!tagOK&&(t.highway||t.railway||t.public_transport||/^(parking|parking_space|bus_station|taxi|fuel|bank|atm|restaurant|cafe|fast_food|place_of_worship|school|kindergarten)$/.test(am||'')))return;
     const isH=am==='hospital'||hc==='hospital'||/مستشف|hospital/i.test(nms);
     const lat=e.lat!=null?e.lat:e.center&&e.center.lat,lng=e.lon!=null?e.lon:e.center&&e.center.lon;
     if(lat==null||lng==null)return;
@@ -460,6 +461,8 @@ function ingest(j){
     let area=String(t['addr:suburb']||t['addr:neighbourhood']||t['addr:district']||'').replace(/^حي\s+/,'');
     if(!area){let bd=3;places.forEach(p=>{const d=hav(p.p,[lat,lng]);if(d<bd){bd=d;area=p.n}})}
     const id='osm:'+e.type+'/'+e.id;
+    const nk=name.toLowerCase().replace(/\s+/g,'');
+    for(const o of have.values()){if(o.id!==id&&o.name.toLowerCase().replace(/\s+/g,'')===nk&&hav([o.lat,o.lng],[lat,lng])<0.12)return}
     if(!have.has(id))added++;
     have.set(id,{id,name,area,lat,lng,k:isH?'h':'',phone:String(t.phone||t['contact:phone']||'').split(';')[0].trim(),dn,h:parseOH(t.opening_hours),oh:t.opening_hours||'',src:'o',t:Date.now()});
   });
