@@ -190,6 +190,7 @@ body.darkmap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.
 .mapbox.fs #map,.mapbox.fs #cmap{height:100dvh!important}
 body.mapfs{overflow:hidden}
 .pill.ai{background:linear-gradient(135deg,var(--pri),#7b62c4);color:#fff;border:0}
+.c.mini{cursor:pointer;gap:2px;padding-block:9px}.c.mini h3{font-size:14.5px}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -341,6 +342,7 @@ body.mapfs{overflow:hidden}
     <button class="tg" id="tDen" aria-pressed="false">🦷 أسنان بس</button>
     <button class="btn p" id="addBtn">+ عيادة جديدة</button>
   </div>
+  <div class="tools" style="margin-top:0"><select id="cPick2" aria-label="اختار عيادة"></select><button class="tg" id="tCompact" aria-pressed="true">📋 قايمة مختصرة</button></div>
   <div class="list" id="list"></div>
 </div></div></section>
 
@@ -557,14 +559,14 @@ const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}cat
 const mcol=c=>c.s==='new'?(c.o.open?'#3c9a64':'#9aa4ad'):ST[c.s][1];
 const ST={new:["لم تُزر","#9aa4ad"],first:["زيارة أولى","#3b6f95"],int:["مهتم","#3a8f8a"],follow:["متابعة","#d08a2e"],quote:["عرض سعر","#7b62c4"],won:["عميل ✓","#3c9a64"],no:["غير مهتم","#c05454"]};
 let KEY='visitsApp1';
-const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false,city:'',cityR:20,delV:[],_sh:{},_ssh:''};
+const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false,city:'',cityR:20,compact:true,delV:[],_sh:{},_ssh:''};
 let S=Object.assign({},DEF,jget(KEY,{}));
 const RAW=JSON.parse($('#data').textContent);
 const SEED=RAW.map(o=>({id:o.id,pid:o.id,name:o.n,area:o.a,lat:o.lat,lng:o.lng,phone:o.ph,dn:o.dn,h:o.h,src:'g'}));
 const getKey=()=>{try{return localStorage.getItem('visitsKey')||''}catch(e){return ''}};
 
 let CL=[],CM=new Map(),VM=new Map(),ALL=[],VIZ=null;
-let tab='near',CITY=null,cmap=null,clayer=null,cOpen='',cSec='',cPick=false,cMapDirty=true,cBusy=false,cDrive={},cHide=false,cSel=new Set(),mode='map',mapDirty=true,listLimit=40,fOpen=false,fDen=false,undoFn=null,map=null,layer=null;
+let openCards=new Set(),tab='near',CITY=null,cmap=null,clayer=null,cOpen='',cSec='',cPick=false,cMapDirty=true,cBusy=false,cDrive={},cHide=false,cSel=new Set(),mode='map',mapDirty=true,listLimit=40,fOpen=false,fDen=false,undoFn=null,map=null,layer=null;
 
 /* ---------- helpers ---------- */
 const hav=(a,b)=>{const R=6371,r=Math.PI/180,dLa=(b[0]-a[0])*r,dLo=(b[1]-a[1])*r,x=Math.sin(dLa/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
@@ -794,7 +796,9 @@ function render(){
 
   const q=$('#q').value.trim().toLowerCase(),fs=$('#fs').value;
   const L=scope.filter(c=>(!q||(c.name+' '+(c.area||'')).toLowerCase().includes(q))&&(!fs||c.s===fs)&&(!fOpen||c.o.open)&&(!fDen||c.dn));
+  $('#cPick2').innerHTML='<option value="">🏥 اختار عيادة ('+L.length+') ▾</option>'+L.slice(0,300).map(c=>'<option value="'+esc(c.id)+'">'+(c.k==='h'?'🏥 ':c.dn?'🦷 ':'')+esc(c.name)+' · '+km(c.d)+(c.o.open?' · مفتوح':'')+'</option>').join('');
   $('#list').innerHTML=L.length?L.slice(0,listLimit).map(card).join('')+(L.length>listLimit?'<button class="btn" data-more="1" style="grid-column:1/-1">اعرض ٤٠ كمان (فاضل '+(L.length-listLimit)+')</button>':''):'<p class="empty">مفيش نتايج بالفلاتر دي.</p>';
+  $('#tCompact').setAttribute('aria-pressed',!!S.compact);
   $('#planN').textContent=S.plan.length?'('+S.plan.length+')':'';
   VIZ={list:L,H};
   if(tab==='near')refreshViz();
@@ -804,7 +808,9 @@ function render(){
 function card(c){
   const v=visitsOf(c.id)[0],[sn,sc]=ST[c.s],inPlan=S.plan.includes(c.id);
   const srcTxt=c.src==='o'?'OpenStreetMap':c.src==='m'?'مضافة يدويًا':'جوجل مابس';
-  return '<article class="c" id="c-'+esc(c.id)+'"><div class="row"><h3>'+esc(c.name)+'</h3><span class="km">'+km(c.d)+'</span></div>'+
+  const open=openCards.has(c.id)||!S.compact;
+  if(!open)return '<article class="c mini" id="c-'+esc(c.id)+'" data-cx="'+esc(c.id)+'"><div class="row"><h3>'+(c.k==='h'?'🏥 ':c.dn?'🦷 ':'')+esc(c.name)+'</h3><span class="km">'+km(c.d)+' ▾</span></div><div class="row"><span class="'+c.o.k+'">'+esc(c.o.t)+'</span><span class="chip" style="background:'+sc+'">'+sn+'</span></div></article>';
+  return '<article class="c" id="c-'+esc(c.id)+'"><div class="row"'+(S.compact?' data-cx="'+esc(c.id)+'" style="cursor:pointer"':'')+'><h3>'+esc(c.name)+'</h3><span class="km">'+km(c.d)+(S.compact?' ▴':'')+'</span></div>'+
   '<div class="row"><span class="'+c.o.k+'">'+esc(c.o.t)+'</span><span class="chip" style="background:'+sc+'">'+sn+'</span></div>'+
   '<div class="meta">'+esc(c.area||'حي غير محدد')+' · '+(c.k==='h'?'🏥 مستشفى':c.dn?'🦷 فيه أسنان':'مش مؤكد فيه أسنان')+(c.phone?' · <a href="tel:'+esc(c.phone)+'">'+esc(c.phone)+'</a>':'')+'</div>'+
   (v?'<div class="meta">آخر زيارة: '+esc(fmtDay(v.date))+(v.person?' · '+esc(v.person):'')+(v.next?' · متابعة '+esc(v.next):'')+'</div>':'')+
@@ -1389,6 +1395,10 @@ document.body.addEventListener('click',e=>{
   if(t)act(t.dataset);
 });
 
+
+$('#cPick2').onchange=e=>{const id=e.target.value;if(!id)return;openCards.add(id);act({go:id});e.target.value=''};
+$('#tCompact').onclick=e=>{S.compact=!S.compact;openCards.clear();persist();render()};
+document.body.addEventListener('click',e=>{if(e.target.closest('a,button'))return;const t=e.target.closest('[data-cx]');if(!t)return;const id=t.dataset.cx;openCards.has(id)?openCards.delete(id):openCards.add(id);render()});
 /* city wiring */
 $('#cGov').onchange=e=>{const v=e.target.value;if(v){$('#cName').value=v;loadCity(v,false)}};
 $('#cGo').onclick=()=>{const v=$('#cName').value.trim();if(v)loadCity(v,false);else toast('اكتب اسم المدينة أو دوس «الأحياء القريبة مني»')};
