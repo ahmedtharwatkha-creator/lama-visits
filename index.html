@@ -191,6 +191,7 @@ body.darkmap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.
 body.mapfs{overflow:hidden}
 .pill.ai{background:linear-gradient(135deg,var(--pri),#7b62c4);color:#fff;border:0}
 .c.mini{cursor:pointer;gap:2px;padding-block:9px}.c.mini h3{font-size:14.5px}
+.reptip{font-weight:700;font-family:inherit;direction:rtl}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -443,6 +444,7 @@ body.mapfs{overflow:hidden}
   <summary>الإعدادات والحساب</summary>
   <div class="stack">
     <div class="acct"><span>👤 <b id="acctLine"></b></span><span id="syncB" class="sync">☁️</span></div>
+    <p class="note">📍 مكانك بيظهر للمدير على الخريطة وإنت فاتح التطبيق بس، وبيقف لما تقفله.</p>
     <div class="chips"><button class="btn" id="pinBtn">غيّر الرقم السري</button><button class="btn" id="outBtn">خروج من الحساب</button></div>
     <label>شغلك (بيدخل في طلب التقرير)<textarea id="ctx" rows="2" placeholder="مندوب مبيعات زرعات ومستلزمات أسنان"></textarea></label>
     <label class="chk"><input type="checkbox" id="wide"> بحث أوسع: أي مكان اسمه فيه «مجمع» أو «مركز» (ممكن يطلّع مولات ومراكز مش طبية)</label>
@@ -856,7 +858,7 @@ function followMe(m){
     liveMk.forEach(x=>x.remove());liveMk=[];
     MAPS.forEach(mm=>{liveMk.push(L.circle(p,{radius:acc,color:'#2a7de1',weight:1,fillOpacity:.1,interactive:false}).addTo(mm));liveMk.push(L.circleMarker(p,{radius:8,color:'#fff',weight:3,fillColor:'#2a7de1',fillOpacity:1,className:'livedot'}).bindTooltip('إنت هنا').addTo(mm));if(mm._follow)mm.setView(p,first?16:Math.max(mm.getZoom(),15),{animate:!first})});
     if(first||hav(S.herePt,p)>0.3){setHere(p,'موقعك الحالي','gps',acc);persist();if(first)render()}
-    revGeo(p);
+    revGeo(p);setTimeout(()=>pushLoc(p,acc),1500);
   },e=>{toast(e.code===1?'الموقع مش مسموح. اسمح بيه من إعدادات Chrome للموقع.':'ما قدرتش أحدد مكانك');watchId=null},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
   MAPS.forEach(mm=>{if(!mm._dragHook){mm._dragHook=1;mm.on('dragstart',()=>{mm._follow=false})}});
 }
@@ -1550,6 +1552,7 @@ async function onUser(user){
   $('#acctLine').textContent=PROFILE.name+' · '+showPhone(PROFILE.phone)+(isAdmin()?' · مدير':'');
   $('#tabTeam').hidden=!isAdmin();
   try{fs.updateDoc(fs.doc(db,'users',user.uid),{lastSeen:fs.serverTimestamp()}).catch(()=>{})}catch(e){}
+  startLocShare();
   try{await pullServer()}catch(e){toast('هشتغل من غير نت، والبيانات هتترفع لما النت يرجع')}
   render();fillRecClinics();
 }
@@ -1603,6 +1606,34 @@ function openPin(){
   d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}
 }
 
+
+/* ---------- live rep location (shared with admin while the app is open) ---------- */
+let locPush={at:0,p:null},locWatch=null;
+function pushLoc(p,acc){
+  if(!USER||!PROFILE||!FB||document.hidden)return;
+  if(locPush.p&&Date.now()-locPush.at<60000&&hav(locPush.p,p)<0.1)return;
+  locPush={at:Date.now(),p};
+  const {fs,db}=FB,hood=(hoodTxt||'').replace(/<[^>]+>/g,'').replace(/^📍\s*إنت دلوقتي في\s*/,'');
+  fs.updateDoc(fs.doc(db,'users',USER.uid),{loc:{lat:+p[0].toFixed(6),lng:+p[1].toFixed(6),acc:Math.round(acc||0)},locAt:fs.serverTimestamp(),hood:hood.slice(0,80)}).catch(e=>console.warn('loc',e));
+}
+function startLocShare(){
+  if(locWatch!=null||!navigator.geolocation)return;
+  locWatch=navigator.geolocation.watchPosition(pos=>{const p=[pos.coords.latitude,pos.coords.longitude];revGeo(p);setTimeout(()=>pushLoc(p,pos.coords.accuracy),1500)},()=>{locWatch=null},{enableHighAccuracy:true,maximumAge:30000,timeout:30000});
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(locWatch!=null){navigator.geolocation.clearWatch(locWatch);locWatch=null}}else if(USER&&PROFILE&&(PROFILE.approved||isAdmin()))startLocShare()});
+let teamMap=null,teamLayer=null,teamTimer=null;
+function drawTeamMap(){
+  const box=$('#teamMap');if(!box||!window.L||!TEAM)return;
+  if(teamMap&&teamMap.getContainer()!==box){teamMap.remove();teamMap=null}
+  if(!teamMap){teamMap=L.map(box);L.tileLayer(tileUrl(),{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(teamMap);teamLayer=L.layerGroup().addTo(teamMap)}
+  teamLayer.clearLayers();const pts=[];
+  TEAM.users.filter(u=>u.loc&&(u.approved||u.role==='admin')).forEach(u=>{
+    const t=u.locAt&&u.locAt.toDate?u.locAt.toDate().getTime():(u.locAt&&u.locAt.__ts)||0,age=Date.now()-t,fresh=age<15*60000;
+    const p=[u.loc.lat,u.loc.lng];pts.push(p);
+    L.circleMarker(p,{radius:11,color:'#fff',weight:3,fillColor:fresh?'#3c9a64':'#9aa4ad',fillOpacity:1}).bindTooltip(esc(u.name),{permanent:true,direction:'top',className:'reptip'}).bindPopup('<b>'+esc(u.name)+'</b><br>'+(u.hood?esc(u.hood)+'<br>':'')+(t?'آخر تحديث '+ago(t):'')+(fresh?' · 🟢 فاتح دلوقتي':'')+'<div class="acts"><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl({lat:p[0],lng:p[1]}))+'">الطريق ↗</a><a class="btn" href="tel:+'+esc(u.phone)+'">اتصل</a></div>').addTo(teamLayer);
+  });
+  setTimeout(()=>{teamMap.invalidateSize();if(pts.length)teamMap.fitBounds(L.latLngBounds(pts).pad(0.3),{maxZoom:15});else teamMap.setView(S.herePt,11)},50);
+}
 /* ---------- team (admin) ---------- */
 async function loadTeam(){
   const {fs,db}=FB;$('#teamBody').innerHTML='<p class="note">بيحمّل بيانات الفريق…</p>';
@@ -1624,6 +1655,8 @@ function renderTeam(){
   if(pend.length)h+='<div class="dh"><h2>حسابات مستنية موافقتك</h2><span class="note">'+pend.length+'</span></div><div class="list">'+pend.map(u=>{const old=U.find(o=>o.uid!==u.uid&&o.phone===u.phone&&o.approved);return '<article class="c sel"><div class="row"><h3>'+esc(u.name)+'</h3><span class="km">'+esc(showPhone(u.phone))+'</span></div><div class="meta">طلب الحساب: '+esc(tsTxt(u.createdAt)||'—')+'</div>'+(old?'<div class="meta cl">الرقم ده كان ليه حساب قديم باسم «'+esc(old.name)+'». لو نسي الرقم السري وعمل حساب جديد، انقل بياناته.</div>':'')+'<div class="acts"><button class="btn p" data-tap="'+u.uid+'">وافق</button>'+(old?'<button class="btn" data-tmv="'+u.uid+'" data-old="'+old.uid+'">وافق وانقل بياناته القديمة</button>':'')+'</div><div class="acts2"><button data-trj="'+u.uid+'">ارفض</button></div></article>'}).join('')+'</div>';
   const RQ=(TEAM.reqs||[]).sort((a,b)=>((b.at&&b.at.__ts)||(b.at&&b.at.seconds)||0)-((a.at&&a.at.__ts)||(a.at&&a.at.seconds)||0)),RN=RQ.filter(r=>r.status==='new');
   h+='<div class="dh"><h2>💡 طلبات التطوير</h2><span class="note">'+RN.length+' جديد · '+RQ.filter(r=>r.status==='ok').length+' موافق عليه</span></div>'+(RQ.length?'<div class="list">'+RQ.slice(0,30).map(r=>'<article class="c'+(r.status==='new'?' sel':'')+'"><div class="row"><b>'+esc(r.name)+'</b><span class="chip" style="background:'+(r.status==='ok'?'#3c9a64':r.status==='no'?'#c05454':'#d08a2e')+'">'+(r.status==='ok'?'موافق ✓':r.status==='no'?'مرفوض':'جديد')+'</span></div><div class="meta" style="white-space:pre-wrap;color:var(--ink)">'+esc(r.text)+'</div><div class="meta">'+esc(tsTxt(r.at))+'</div>'+(r.status==='new'?'<div class="acts"><button class="btn p" data-rqok="'+r.id+'">وافق</button><button class="btn" data-rqno="'+r.id+'">ارفض</button></div>':'')+(r.status==='ok'?'<div class="acts2"><button data-rqcp="'+r.id+'">انسخ الطلب عشان تبعته لـ Claude</button></div>':'')+'</article>').join('')+'</div>':'<p class="note">مفيش طلبات لسه.</p>');
+  const withLoc=U.filter(u=>u.loc&&(u.approved||u.role==='admin'));
+  h+='<div class="dh"><h2>📍 أماكن المناديب</h2><span class="note">'+withLoc.map(u=>{const t=u.locAt&&u.locAt.toDate?u.locAt.toDate().getTime():0;return esc(u.name)+' '+(t?ago(t):'')}).join(' · ')+'</span></div><div class="mapbox"><div id="teamMap" style="height:min(50vh,360px);direction:ltr"></div></div><p class="note">🟢 فاتح التطبيق دلوقتي (آخر ربع ساعة) · ⚪ آخر مكان معروف. المكان بيتحدث كل دقيقة تقريبًا وهو فاتح التطبيق بس.</p>';
   h+='<div class="dh"><h2>المناديب</h2><span class="note">آخر تحديث '+ago(TEAM.at)+' · <button class="lnk" data-tre="1">حدّث</button></span></div>';
   h+='<div class="chips" style="margin-bottom:14px">'+[['today','النهارده'],['week','الأسبوع ده'],['month','الشهر ده'],['all','الكل']].map(([k,n])=>'<button class="tg" data-tpr="'+k+'" aria-pressed="'+(tPeriod===k)+'">'+n+'</button>').join('')+'</div>';
   h+='<div class="stats"><div class="stat"><b>'+V.length+'</b><span>زيارة في الفترة دي</span></div><div class="stat"><b>'+per.filter(p=>p.n).length+'/'+per.length+'</b><span>مندوب اشتغل</span></div><div class="stat"><b>'+V.filter(x=>x.status==='won').length+'</b><span>عميل جديد ✓</span></div></div>';
@@ -1632,6 +1665,7 @@ function renderTeam(){
   h+='<div class="dh"><h2>الزيارات</h2><span class="note">'+L.length+' زيارة</span></div><div class="tools"><select id="tRepSel"><option value="">كل المناديب</option>'+act.map(u=>'<option value="'+u.uid+'"'+(tRep===u.uid?' selected':'')+'>'+esc(u.name)+'</option>').join('')+'</select></div>';
   h+=L.length?'<div class="list">'+L.slice(0,200).map(x=>{const v=x.v||{},[sn,sc]=ST[x.status]||['—','#9aa4ad'],op=tOpenV===x.doc;return '<article class="c"><div class="row"><h3>'+esc(x.clinic||'عيادة')+'</h3><span class="chip" style="background:'+sc+'">'+sn+'</span></div><div class="meta">'+esc(fmtDay(x.date))+' '+esc(x.time||'')+' · <b>'+esc(x.rep)+'</b>'+(x.area?' · '+esc(x.area):'')+'</div>'+(v.person?'<div class="meta">قابل: '+esc(v.person)+'</div>':'')+(v.notes?'<div class="meta">'+esc(v.notes)+'</div>':'')+(v.next?'<div class="meta">المتابعة: '+esc(v.next)+'</div>':'')+((v.transcript||v.report)?'<div class="acts2"><button data-tov="'+x.doc+'">'+(op?'اقفل النص والتقرير':'النص والتقرير')+'</button>'+(x.lat?'<a target="_blank" rel="noopener" href="'+esc(gmUrl({lat:x.lat,lng:x.lng}))+'">مكان العيادة ↗</a>':'')+'</div>':'')+(op?(v.report?'<div class="quote" style="max-height:none">'+esc(v.report)+'</div>':'')+(v.transcript?'<div class="quote">'+esc(v.transcript)+'</div>':''):'')+'</article>'}).join('')+'</div>':'<p class="empty">مفيش زيارات في الفترة دي.</p>';
   $('#teamBody').innerHTML=h;
+  drawTeamMap();clearTimeout(teamTimer);teamTimer=setTimeout(()=>{if(tab==='team'){TEAM=null;loadTeam()}},60000);
   const sel=$('#tRepSel');if(sel)sel.onchange=e=>{tRep=e.target.value;renderTeam()};
 }
 async function tAct(D){
