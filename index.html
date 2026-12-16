@@ -425,6 +425,8 @@ body.mapfs{overflow:hidden}
 <section id="v-team" hidden><div id="teamBody"></div></section>
 
 <section id="v-plan" hidden>
+  <div id="trip"></div>
+  <div class="dh"><h2>خطة النهارده السريعة</h2></div>
   <p class="note">ضيف عيادات للخطة من زرار «للخطة»، وأنا أرتبها لك من أقرب واحدة لمكانك، وبعدها الأقرب للي قبلها.</p>
   <div class="tools"><a class="btn p" id="routeBtn" target="_blank" rel="noopener">افتح المسار كله في جوجل مابس ↗</a><button class="btn" id="clearPlan">فضّي الخطة</button></div>
   <ol class="tl" id="plan"></ol>
@@ -892,6 +894,7 @@ function drawRadar(list,H){
 
 /* ---------- plan + log ---------- */
 function renderPlan(H){
+  renderTrip();
   let pts=S.plan.map(byId).filter(Boolean),cur=H,out=[];
   while(pts.length){pts.sort((a,b)=>hav(cur,[a.lat,a.lng])-hav(cur,[b.lat,b.lng]));const n=pts.shift();out.push({...n,leg:hav(cur,[n.lat,n.lng]),o:openInfo(n)});cur=[n.lat,n.lng]}
   $('#plan').innerHTML=out.length?out.map((c,i)=>'<li style="--dot:'+ST[status(c.id)][1]+'"><div class="row"><b>'+(i+1)+'. '+esc(c.name)+'</b><span class="km">+'+km(c.leg)+'</span></div><div class="meta">'+esc(c.area||'')+' · <span class="'+c.o.k+'">'+esc(c.o.t)+'</span></div><div class="acts"><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl(c))+'">الطريق ↗</a><button class="btn" data-rec="'+esc(c.id)+'">🎙 ابدأ زيارة</button><button class="btn" data-v="'+esc(c.id)+'">سجّل يدوي</button><button class="btn" data-pl="'+esc(c.id)+'">شيل</button></div></li>').join(''):'<p class="empty">الخطة فاضية. ضيف عيادات من «حواليّا».</p>';
@@ -1650,12 +1653,13 @@ document.body.addEventListener('click',e=>{const t=e.target.closest('[data-rqok]
 /* ---------- ✨ assistant (rule-based Arabic intent) ---------- */
 const AN=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْـ]/g,'').toLowerCase();
 function openAI(){
-  $('#frm').innerHTML='<h2>✨ قولّي عايز إيه</h2><label>اكتب أو اتكلم (🎤 في الكيبورد)<textarea name="q" rows="3" placeholder="مثلًا: عيادات أسنان مفتوحة دلوقتي قريبة مني في ٢ كم\nأو: وريني أحياء الخرج الأكتر عيادات\nأو: العيادات اللي عايزة متابعة"></textarea></label><div class="chips">'+['عيادات أسنان مفتوحة قريبة مني','العيادات اللي ما زرتهاش في ٣ كم','أحياء جدة الأكتر عيادات','الأحياء القريبة مني','زياراتي','ابدأ زيارة'].map(x=>'<button type="button" class="tg" data-ex="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div><div class="acts"><button class="btn p" value="ok">نفّذ</button><button class="btn" value="cancel" formnovalidate>إلغاء</button></div>';
+  $('#frm').innerHTML='<h2>✨ قولّي عايز إيه</h2><label>اكتب أو اتكلم (🎤 في الكيبورد)<textarea name="q" rows="3" placeholder="مثلًا: رايح القصيم ٥ أيام، ٥ زيارات في اليوم، ٨ ساعات شغل\nأو: عيادات أسنان مفتوحة قريبة مني في ٢ كم"></textarea></label><div class="chips">'+['رايح القصيم ٥ أيام، ٥ زيارات في اليوم، ٨ ساعات شغل','خطة أسبوع في جدة ٦ زيارات يوميًا من الساعة ١٠','عيادات أسنان مفتوحة قريبة مني','أحياء الرياض الأكتر عيادات','العيادات اللي عايزة متابعة'].map(x=>'<button type="button" class="tg" data-ex="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div><div class="acts"><button class="btn p" value="ok">نفّذ</button><button class="btn" value="cancel" formnovalidate>إلغاء</button></div>';
   $('#frm').onclick=e=>{const b=e.target.closest('[data-ex]');if(b){$('#frm textarea').value=b.dataset.ex}};
   const d=$('#dlg');d.onclose=()=>{$('#frm').onclick=null;if(d.returnValue!=='ok')return;const q=String(new FormData($('#frm')).get('q')||'').trim();if(q)runAI(q)};
   d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}setTimeout(()=>{const t=$('#frm textarea');t&&t.focus()},50);
 }
 function runAI(raw){
+  const tp=parseTrip(raw);if(tp.isTrip){buildTrip(tp);return}
   const q=AN(raw),done=[];
   const num=(()=>{const m=raw.replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).match(/(\d+(?:\.\d+)?)\s*(كم|كيلو|km)/i);return m?+m[1]:null})();
   let city=null;for(const r in KSA)for(const n of KSA[r])if(q.includes(AN(n).replace(/^ال/,''))&&AN(n).length>2&&(!city||n.length>city.length))city=n;
@@ -1691,6 +1695,83 @@ function runAI(raw){
   toast(done.length?'✨ '+done.join(' · '):'✨ ما فهمتش قوي. جرّب تقول: «عيادات أسنان مفتوحة قريبة مني»');
 }
 
+
+/* ---------- multi-day trip planner ---------- */
+const AR2=t=>String(t||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+const WORDN={'يوم':1,'يومين':2,'اسبوع':6,'أسبوع':6,'اسبوعين':12,'أسبوعين':12,'شهر':26};
+function parseTrip(raw){
+  const t=AR2(raw),q=AN(t);
+  let days=null,m;
+  if(m=t.match(/(\d+)\s*(يوم|ايام|أيام)/))days=+m[1];
+  else if(m=t.match(/(\d+)\s*(اسابيع|أسابيع|اسبوع|أسبوع)/))days=+m[1]*6;
+  else if(m=t.match(/(\d+)\s*(شهور|اشهر|أشهر|شهر)/))days=+m[1]*26;
+  else for(const k in WORDN)if(new RegExp('(^|\\s)'+k+'(\\s|$)').test(t)){days=WORDN[k];break}
+  const per=(m=t.match(/(\d+)\s*(زيار|عياد|عيادات)/))?+m[1]:null;
+  const hrs=(m=t.match(/(\d+)\s*(ساع)/))?+m[1]:null;
+  const st=(m=t.match(/(?:من|ابدا|أبدأ|ابدأ)\s*(?:الساعه|الساعة)?\s*(\d{1,2})(?::(\d\d))?/))?(+m[1]<7?+m[1]+12:+m[1])*60+(+m[2]||0):null;
+  let city=null,region=null;
+  for(const r in KSA){const rn=AN(r.replace(/^(منطقة|المنطقة)\s*/,''));if(rn.length>2&&q.includes(rn.replace(/^ال/,'')))region=r;for(const n of KSA[r]){const a=AN(n).replace(/^ال/,'');if(a.length>2&&q.includes(a)&&(!city||n.length>city.length))city=n}}
+  if(!city&&region)city=KSA[region][0];
+  const tripWord=/خطه|خطة|رايح|مسافر|هقعد|هروح|جدول|برنامج|ايام|أيام|اسبوع|شهر/.test(t);
+  return {days,per,hrs,st,city,region,isTrip:!!(tripWord&&(days||per)&&(city||/هنا|حوالي|قريب/.test(q))),allClin:/كل العيادات|مش بس اسنان|عام/.test(q),withHosp:/مستشف/.test(q)};
+}
+async function buildTrip(o){
+  const days=Math.min(Math.max(o.days||1,1),31),per=Math.min(Math.max(o.per||5,1),15),hrs=Math.min(Math.max(o.hrs||8,2),14),start=o.st||9*60;
+  toast('✨ بجهّز خطة '+days+' يوم في '+(o.city||'المنطقة اللي حواليك')+'…');
+  if(o.city){await loadCity(o.city,false)}else await loadNear(false);
+  if(!CITY||!CITY.K){toast('ما قدرتش أجيب عيادات المكان ده');return}
+  const visited=new Set(S.visits.map(v=>v.cid));
+  let pool=CITY.K.filter(k=>!visited.has(k.id)&&(o.withHosp||k.k!=='h'));
+  const den=pool.filter(k=>k.k==='d'),oth=pool.filter(k=>k.k!=='d');
+  pool=o.allClin?pool:den.concat(oth);
+  const need=days*per,used=new Set(),out=[];
+  const D=CITY.D.map(d=>({...d,ks:pool.filter(k=>k.a===d.n)})).filter(d=>d.ks.length).sort((a,b)=>b.ks.length-a.ks.length);
+  let base=new Date();if(new Date().getHours()>=15)base.setDate(base.getDate()+1);
+  for(let di=0;di<days;di++){
+    const left=pool.filter(k=>!used.has(k.id));if(!left.length)break;
+    const seedD=D.find(d=>d.ks.some(k=>!used.has(k.id)));
+    let cur=seedD?[seedD.lat,seedD.lng]:[left[0].lat,left[0].lng];
+    const day=[];
+    while(day.length<per){
+      const cand=pool.filter(k=>!used.has(k.id));if(!cand.length)break;
+      cand.sort((a,b)=>(hav(cur,[a.lat,a.lng])+(a.k==='d'?0:1.5))-(hav(cur,[b.lat,b.lng])+(b.k==='d'?0:1.5)));
+      const n=cand[0];used.add(n.id);day.push(n);cur=[n.lat,n.lng];
+    }
+    const slot=Math.floor(hrs*60/Math.max(day.length,1));let tm=start,prev=null;
+    const d=new Date(base);d.setDate(base.getDate()+di);
+    out.push({date:today(d),stops:day.map(k=>{const drive=prev?Math.round(hav(prev,[k.lat,k.lng])*2.2+5):0;tm+=drive;const r={id:k.id,name:k.name,lat:k.lat,lng:k.lng,area:k.a,ph:k.ph||'',k:k.k,t:hm(tm),done:false};tm+=Math.max(slot-drive,25);prev=[k.lat,k.lng];return r})});
+  }
+  out.forEach(d=>d.stops.forEach(st=>{const k=CITY.K.find(x=>x.id===st.id);if(k)cToFound(k,k.a)}));
+  S.trip={title:(o.city||'حواليك')+' · '+out.length+' يوم × '+per+' زيارات',city:o.city||'',per,hrs,start,days:out,at:Date.now(),day:0};
+  save();showTab('plan');
+  const got=out.reduce((a,d)=>a+d.stops.length,0);
+  toast('✨ اتعملت الخطة: '+out.length+' يوم و'+got+' زيارة'+(got<need?' (العيادات المتسجّلة أقل من المطلوب)':''));
+}
+function renderTrip(){
+  const T=S.trip,box=$('#trip');if(!box)return;
+  if(!T||!T.days||!T.days.length){box.innerHTML='<div class="card"><h2>✨ خطة رحلة أو أسبوع</h2><p class="note">قول للمساعد مثلًا: «رايح القصيم ٥ أيام، ٥ زيارات في اليوم، ٨ ساعات شغل» وهيعملك خطة بالأيام والمواعيد.</p><div class="acts"><button class="btn p" data-trip-ai="1">✨ اعمل خطة</button></div></div>';return}
+  const di=Math.min(T.day||0,T.days.length-1),D=T.days[di],vis=new Set(S.visits.map(v=>v.cid));
+  const dn=T.days.reduce((a,d)=>a+d.stops.filter(s=>s.done||vis.has(s.id)).length,0),tot=T.days.reduce((a,d)=>a+d.stops.length,0);
+  let h='<div class="card"><div class="row"><h2>🗓️ '+esc(T.title)+'</h2><span class="km">'+dn+'/'+tot+' ✓</span></div><div class="dgrid" style="padding-top:6px">'+T.days.map((d,i)=>{const n=d.stops.filter(s=>s.done||vis.has(s.id)).length;return '<button class="d'+(i===di?' on':'')+'" data-tday="'+i+'"><b>يوم '+(i+1)+'</b><small>'+esc(fmtDay(d.date))+'</small><small>'+n+'/'+d.stops.length+' زيارة</small></button>'}).join('')+'</div>';
+  const way=D.stops.filter(s=>!(s.done||vis.has(s.id))).slice(0,10);
+  h+='<div class="acts">'+(way.length?'<a class="btn p" target="_blank" rel="noopener" href="'+esc('https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+way[way.length-1].lat+','+way[way.length-1].lng+(way.length>1?'&waypoints='+encodeURIComponent(way.slice(0,-1).map(s=>s.lat+','+s.lng).join('|')):''))+'">مسار اليوم في جوجل ↗</a>':'')+'<button class="btn" data-trip-ai="1">✨ عدّل الخطة</button></div>';
+  h+='<ol class="tl" style="margin-top:12px">'+D.stops.map((s,i)=>{const ok=s.done||vis.has(s.id);return '<li style="--dot:'+(ok?'#3c9a64':'var(--pri)')+'"><div class="row"><b>'+(ok?'✓ ':'')+'<time>'+esc(s.t)+'</time> · '+(s.k==='d'?'🦷 ':s.k==='h'?'🏥 ':'')+esc(s.name)+'</b></div><div class="meta">'+esc(s.area?'حي '+s.area:'')+(s.ph?' · <a href="tel:'+esc(s.ph)+'">'+esc(s.ph)+'</a>':'')+'</div><div class="acts"><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl(s))+'">الطريق ↗</a><button class="btn" data-rec="'+esc(s.id)+'">🎙 زيارة</button></div><div class="acts2"><button data-tdone="'+i+'">'+(ok?'رجّعها مش متزارة':'✓ خلصت')+'</button><button data-tswap="'+i+'">↻ بدّلها بعيادة قريبة</button><button data-tmove="'+i+'">⇠ أجّلها لبكرة</button><button data-tdel="'+i+'">✕ شيلها</button></div></li>'}).join('')+'</ol>';
+  h+='<div class="acts2"><button data-tclear="1">امسح الخطة كلها</button></div></div>';
+  box.innerHTML=h;
+}
+function tripAct(D){
+  const T=S.trip;if(!T)return;const di=Math.min(T.day||0,T.days.length-1),day=T.days[di];
+  if('tday' in D){T.day=+D.tday}
+  else if('tdone' in D){const s=day.stops[+D.tdone];s.done=!s.done}
+  else if('tdel' in D){day.stops.splice(+D.tdel,1)}
+  else if('tmove' in D){const s=day.stops.splice(+D.tmove,1)[0];if(!T.days[di+1]){const d=new Date(day.date+'T12:00');d.setDate(d.getDate()+1);T.days.push({date:today(d),stops:[]})}T.days[di+1].stops.push(s);toast('اتأجلت ليوم '+(di+2))}
+  else if('tswap' in D){const i=+D.tswap,s=day.stops[i],inPlan=new Set(T.days.flatMap(d=>d.stops.map(x=>x.id))),vis=new Set(S.visits.map(v=>v.cid));
+    const pool=(CITY&&CITY.K||[]).filter(k=>!inPlan.has(k.id)&&!vis.has(k.id)&&k.k!=='h').sort((a,b)=>hav([s.lat,s.lng],[a.lat,a.lng])-hav([s.lat,s.lng],[b.lat,b.lng]));
+    if(!pool.length){toast('مفيش عيادة بديلة قريبة');return}const k=pool[0];cToFound(k,k.a);day.stops[i]={id:k.id,name:k.name,lat:k.lat,lng:k.lng,area:k.a,ph:k.ph||'',k:k.k,t:s.t,done:false};toast('اتبدلت بـ '+k.name)}
+  else if('tclear' in D){if(!confirm('تمسح الخطة كلها؟'))return;S.trip=null}
+  save();
+}
+document.body.addEventListener('click',e=>{const t=e.target.closest('[data-tday],[data-tdone],[data-tdel],[data-tmove],[data-tswap],[data-tclear]');if(t){tripAct(t.dataset);return}if(e.target.closest('[data-trip-ai]'))openAI()});
 /* ---------- 💡 feature requests ---------- */
 function openReq(){
   $('#frm').innerHTML='<h2>💡 اطلب تطوير</h2><label>عايز إيه يتضاف أو يتغيّر في الصفحة؟<textarea name="t" rows="4" required placeholder="مثلًا: عايز أقدر أصوّر كارت الدكتور وأحفظه مع الزيارة"></textarea></label><p class="note">طلبك هيوصل للمدير، ولو وافق عليه هيتنفذ.</p><div class="acts"><button class="btn p" value="ok">ابعت</button><button class="btn" value="cancel" formnovalidate>إلغاء</button></div>';
