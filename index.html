@@ -1353,6 +1353,7 @@ let tabHist=['near'],navBack=false;
 function showTab(t){
   if(!navBack&&tab&&tab!==t){tabHist.push(tab);try{history.pushState({lv:1},'')}catch(e){}}
   tab=t;
+  try{localStorage.setItem('visitsLastTab',t)}catch(e){}
   $$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   ['near','city','rec','plan','log','team'].forEach(x=>{$('#v-'+x).hidden=x!==t});
   if(t==='team')renderTeam();
@@ -1562,6 +1563,7 @@ async function onUser(user){
   if(isAdmin()){askNotif();checkPending(false);clearInterval(pendTimer);pendTimer=setInterval(()=>checkPending(true),45000)}
   try{await pullServer()}catch(e){toast('هشتغل من غير نت، والبيانات هتترفع لما النت يرجع')}
   render();fillRecClinics();
+  try{let lt=localStorage.getItem('visitsLastTab');if(lt&&lt!==tab&&['near','city','rec','plan','log','team'].includes(lt)&&(lt!=='team'||isAdmin())){tabHist=['near'];navBack=true;showTab(lt);navBack=false}}catch(e){}
 }
 function switchUser(uid){
   KEY='visitsApp1:'+uid;
