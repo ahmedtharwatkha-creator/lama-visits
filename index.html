@@ -192,6 +192,7 @@ body.mapfs{overflow:hidden}
 .pill.ai{background:linear-gradient(135deg,var(--pri),#7b62c4);color:#fff;border:0}
 .c.mini{cursor:pointer;gap:2px;padding-block:9px}.c.mini h3{font-size:14.5px}
 .reptip{font-weight:700;font-family:inherit;direction:rtl}
+.gd{border-top:1px solid var(--line);padding-top:10px;margin-top:4px}.gd:first-of-type{border-top:0}.gd b{color:var(--pri);font-size:15px}.gd p{margin:4px 0 0;font-size:14px;line-height:1.7;color:var(--ink)}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -311,6 +312,7 @@ body.mapfs{overflow:hidden}
     </select>
     <button class="pill" id="find">🔍 دوّر على عيادات حواليّا</button>
     <a class="pill" id="gmNear" target="_blank" rel="noopener">جوجل مابس ↗</a>
+    <button class="pill" id="helpBtn">📖 شرح</button>
     <button class="pill ai" id="aiBtn">✨ مساعد</button>
     <button class="pill" id="reqBtn">💡 اطلب تطوير</button>
     <button class="pill" id="themeBtn" aria-label="الألوان والثيم">🎨 الألوان</button>
@@ -1549,6 +1551,7 @@ async function onUser(user){
   if(!PROFILE.approved&&PROFILE.role!=='admin'){gate('gWait');$('#gWaitN').textContent=PROFILE.name+' · '+showPhone(PROFILE.phone);return}
   switchUser(user.uid);
   gate('off');
+  try{if(!localStorage.getItem('visitsGuide'))setTimeout(openGuide,700)}catch(e){}
   $('#acctLine').textContent=PROFILE.name+' · '+showPhone(PROFILE.phone)+(isAdmin()?' · مدير':'');
   $('#tabTeam').hidden=!isAdmin();
   try{fs.updateDoc(fs.doc(db,'users',user.uid),{lastSeen:fs.serverTimestamp()}).catch(()=>{})}catch(e){}
@@ -1855,6 +1858,25 @@ function openReq(){
   d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}
 }
 $('#aiBtn').onclick=openAI;$('#reqBtn').onclick=openReq;
+
+/* ---------- in-app guide ---------- */
+const GUIDE=[
+ ['🗺️ «حواليّا»','العيادات والمستشفيات حواليك على الخريطة. دوس ◎ عشان الخريطة تمشي معاك وإنت ماشي، و⛶ لملء الشاشة. فوق الخريطة بتقولك إنت دلوقتي في أي حي. لكل عيادة: «الطريق» يفتح جوجل مابس، و«ابدأ زيارة» يبدأ التسجيل. لو مش لاقي عيادة، دوس «🔍 دوّر على عيادات حواليّا».'],
+ ['🏙️ «المدن والأحياء»','اختار أي مدينة في السعودية، أو «الأحياء القريبة مني». هيطلعلك أحياء المدينة وعدد العيادات في كل حي، وبُعدها عنك بالكيلو وبوقت السواقة. تقدر تختار كذا حي وتعمل مسار زيارات بينهم على جوجل مابس.'],
+ ['🎙️ «زيارة»','اختار العيادة ومين قابلت، ودوس «ابدأ التسجيل». التطبيق بيحوّل كلامك لنص، وبعد ما تنهي الزيارة بيساعدك تعمل تقرير. بلّغ الدكتور إن الزيارة بتتسجّل، وخلّي الشاشة فاتحة وإنت بتسجّل. (بيتسجّل نص بس، مفيش صوت بيتحفظ.)'],
+ ['✨ «مساعد»','اكتب أو قول اللي عايزه بالعامية، زي: «رايح القصيم ٥ أيام عايز ٤ دكاترة أسنان كل يوم» أو «عيادات أسنان مفتوحة قريبة مني». المساعد يظبّطلك الصفحة أو يعملك خطة زيارات كاملة بالمواعيد.'],
+ ['🗓️ «الخطة»','العيادات اللي ضفتها أو خطة الرحلة اللي عملها المساعد، مرتبة الأقرب فالأقرب. لكل يوم مسار جاهز على جوجل مابس، وتقدر تعلّم الزيارة «خلصت» أو تبدّلها أو تأجّلها.'],
+ ['📋 «السجل»','كل زياراتك متسجّلة بالتاريخ والنتيجة والتقرير. بتتحفظ على السيرفر، فمش هتضيع لو غيّرت الموبايل.'],
+ ['💡 «اطلب تطوير»','لو عايز حاجة تتضاف أو تتغيّر في التطبيق، دوس «اطلب تطوير» من فوق واكتب اقتراحك، وهيوصل للإدارة.'],
+ ['📍 ملاحظة','مكانك بيظهر للإدارة على الخريطة وإنت فاتح التطبيق وقت الشغل بس، وبيقف أول ما تقفله. ده عشان توزيع المناطق ومتابعة الزيارات.'],
+];
+function openGuide(){
+  $('#frm').innerHTML='<h2>📖 إزاي تستخدم التطبيق</h2>'+GUIDE.map(([t,b])=>'<div class="gd"><b>'+esc(t)+'</b><p>'+esc(b)+'</p></div>').join('')+'<div class="acts"><button class="btn p" value="ok">فهمت، يلا نبدأ</button></div>';
+  const d=$('#dlg');d.onclose=()=>{try{localStorage.setItem('visitsGuide','1')}catch(e){}};
+  d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}
+  $('#dlg').scrollTop=0;
+}
+$('#helpBtn').onclick=openGuide;
 /* account wiring + boot */
 $('#gForm').onsubmit=gSubmit;
 $$('#gTabs .tg').forEach(b=>b.onclick=()=>gSetMode(b.dataset.gm));
