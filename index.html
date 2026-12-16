@@ -1349,7 +1349,9 @@ function cAct(D){
 }
 
 /* ---------- tabs + actions ---------- */
+let tabHist=['near'],navBack=false;
 function showTab(t){
+  if(!navBack&&tab&&tab!==t){tabHist.push(tab);try{history.pushState({lv:1},'')}catch(e){}}
   tab=t;
   $$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   ['near','city','rec','plan','log','team'].forEach(x=>{$('#v-'+x).hidden=x!==t});
@@ -1919,6 +1921,27 @@ addEventListener('online',()=>scheduleSync());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&USER&&PROFILE)pullServer().catch(()=>{})});
 gSetMode('in');gate('gLoad');
 fbLoad().then(({au,auth})=>au.onAuthStateChanged(auth,u=>{onUser(u)})).catch(e=>{gate('gErr');$('#gErrT').textContent='ما قدرتش أحمّل نظام الحسابات. اتأكد من النت وافتح الصفحة تاني.'});
+
+
+/* ---------- in-app back button ---------- */
+(function(){
+  try{history.scrollRestoration='manual'}catch(e){}
+  try{history.replaceState({lv:0},'');history.pushState({lv:1},'')}catch(e){}
+  let lastBack=0;
+  addEventListener('popstate',function(){
+    const dlg=document.querySelector('dialog[open]');
+    if(dlg){try{dlg.close()}catch(e){}try{history.pushState({lv:1},'')}catch(e){}return}
+    if(document.querySelector('.mapbox.fs')){document.querySelector('.mapbox.fs').classList.remove('fs');document.body.classList.remove('mapfs');if(typeof MAPS!=='undefined')MAPS.forEach(m=>m.invalidateSize());try{history.pushState({lv:1},'')}catch(e){}return}
+    if(typeof tabHist!=='undefined'&&tabHist.length){
+      const prev=tabHist.pop();navBack=true;try{showTab(prev)}catch(e){}navBack=false;
+      try{history.pushState({lv:1},'')}catch(e){}return;
+    }
+    // at home: don't leave unless back pressed twice quickly
+    if(Date.now()-lastBack<2000){history.back();return}
+    lastBack=Date.now();try{history.pushState({lv:1},'')}catch(e){}
+    if(typeof toast==='function')toast('إنت في الصفحة الرئيسية — دوس رجوع تاني للخروج');
+  });
+})();
 
 /* ---------- init ---------- */
 $('#ctx').value=S.ctx||'';$('#wide').checked=!!S.wide;$('#key').value=getKey();$('#lang').value=S.lang||'ar-SA';
