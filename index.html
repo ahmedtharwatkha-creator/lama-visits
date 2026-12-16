@@ -320,6 +320,7 @@ body.mapfs{overflow:hidden}
     <button class="pill" id="find">🔍 دوّر على عيادات حواليّا</button>
     <a class="pill" id="gmNear" target="_blank" rel="noopener">جوجل مابس ↗</a>
     <button class="pill" id="helpBtn">📖 شرح</button>
+    <button class="pill" id="wordsBtn">🔎 كلمات البحث</button>
     <button class="pill ai" id="aiBtn">✨ مساعد</button>
     <button class="pill" id="reqBtn">💡 اطلب تطوير</button>
     <button class="pill" id="themeBtn" aria-label="الألوان والثيم">🎨 الألوان</button>
@@ -456,14 +457,6 @@ body.mapfs{overflow:hidden}
     <p class="note">📍 مكانك بيظهر للمدير على الخريطة وإنت فاتح التطبيق بس، وبيقف لما تقفله.</p>
     <div class="chips"><button class="btn" id="pinBtn">غيّر الرقم السري</button><button class="btn" id="outBtn">خروج من الحساب</button></div>
     <label>شغلك (بيدخل في طلب التقرير)<textarea id="ctx" rows="2" placeholder="مندوب مبيعات زرعات ومستلزمات أسنان"></textarea></label>
-    <div class="wbox">
-      <b>🔎 كلمات البحث عن العيادات</b>
-      <p class="note">التطبيق بيدوّر على الأماكن المسجّلة كعيادة/أسنان/مستشفى، وكمان اللي اسمها فيه: أسنان، عيادة، عيادات، مستشفى، مجمع/مركز طبي، طبيب، dental, dentist, clinic, hospital. تحت تقدر تضيف كلمات أو تستبعد أسماء مش عايزها.</p>
-      <label>➕ ضيف كلمة يدوّر بيها كمان<span class="row2"><input id="incIn" placeholder="مثلًا: اوركيد"><button class="btn" id="incAdd">ضيف</button></span></label>
-      <div class="wtags" id="incWords"></div>
-      <label style="margin-top:10px">🚫 استبعد أي اسم فيه كلمة<span class="row2"><input id="excIn" placeholder="مثلًا: بيطري"><button class="btn" id="excAdd">استبعد</button></span></label>
-      <div class="wtags" id="excWords"></div>
-    </div>
 
     <label class="chk"><input type="checkbox" id="wide"> بحث أوسع: أي مكان اسمه فيه «مجمع» أو «مركز» (ممكن يطلّع مولات ومراكز مش طبية)</label>
     <p class="note">البحث العادي بيجيب: أسنان، عيادة/عيادات، مستشفى، ومجمع أو مركز لو اسمه فيه كلمة طبية (طبي، صحي، تخصصي…).</p>
@@ -1931,25 +1924,27 @@ function openGuide(){
 }
 $('#helpBtn').onclick=openGuide;
 
-/* ---------- search words control ---------- */
+/* ---------- search words control (dialog) ---------- */
 const BUILTIN_WORDS='أسنان، عيادة، عيادات، مستشفى، مجمع/مركز طبي، طبيب، dental, dentist, clinic, hospital';
-function renderWords(){
+function wordsHTML(){
   const inc=S.incWords||[],exc=S.excWords||[];
-  $('#incWords').innerHTML=inc.length?inc.map(w=>'<span class="wtag" data-rmi="'+esc(w)+'">'+esc(w)+' ✕</span>').join(''):'<span class="note">مفيش كلمات إضافية</span>';
-  $('#excWords').innerHTML=exc.length?exc.map(w=>'<span class="wtag ex" data-rme="'+esc(w)+'">'+esc(w)+' ✕</span>').join(''):'<span class="note">مفيش كلمات مستبعدة</span>';
+  return '<h2>🔎 كلمات البحث عن العيادات</h2>'+
+  '<p class="note">التطبيق بيدوّر على الأماكن المسجّلة كعيادة/أسنان/مستشفى، وكمان اللي اسمها فيه: '+BUILTIN_WORDS+'.</p>'+
+  '<label>➕ ضيف كلمة يدوّر بيها كمان<span class="row2"><input id="incIn" placeholder="مثلًا: اوركيد"><button type="button" class="btn" data-wadd="inc">ضيف</button></span></label>'+
+  '<div class="wtags">'+(inc.length?inc.map(w=>'<span class="wtag" data-rmi="'+esc(w)+'">'+esc(w)+' ✕</span>').join(''):'<span class="note">مفيش كلمات إضافية</span>')+'</div>'+
+  '<label style="margin-top:12px">🚫 استبعد أي اسم فيه كلمة (للحاجات اللي ملهاش علاقة بالأسنان)<span class="row2"><input id="excIn" placeholder="مثلًا: بيطري"><button type="button" class="btn" data-wadd="exc">استبعد</button></span></label>'+
+  '<div class="wtags">'+(exc.length?exc.map(w=>'<span class="wtag ex" data-rme="'+esc(w)+'">'+esc(w)+' ✕</span>').join(''):'<span class="note">مفيش كلمات مستبعدة</span>')+'</div>'+
+  '<div class="acts"><button class="btn p" value="ok">تمام</button></div>';
 }
-function addWord(kind){
-  const inp=kind==='inc'?$('#incIn'):$('#excIn'),w=AN(inp.value.trim());if(!w)return;
-  const key=kind==='inc'?'incWords':'excWords';S[key]=(S[key]||[]).filter(x=>x!==w);S[key].push(w);
-  inp.value='';S.lastFind=null;persist();renderWords();
-  toast(kind==='inc'?'هيدوّر كمان على «'+w+'» — دوس «دوّر» تاني':'هيستبعد أي اسم فيه «'+w+'» — دوس «دوّر» تاني');
+function openWords(){
+  $('#frm').innerHTML=wordsHTML();
+  $('#frm').onclick=e=>{
+    const ad=e.target.closest('[data-wadd]');if(ad){e.preventDefault();const kind=ad.dataset.wadd,inp=$('#frm').querySelector(kind==='inc'?'#incIn':'#excIn'),w=AN(inp.value.trim());if(!w)return;const key=kind==='inc'?'incWords':'excWords';S[key]=(S[key]||[]).filter(x=>x!==w);S[key].push(w);S.lastFind=null;persist();$('#frm').innerHTML=wordsHTML();toast(kind==='inc'?'هيدوّر كمان على «'+w+'» — دوس «دوّر» تاني':'هيستبعد أي اسم فيه «'+w+'» — دوس «دوّر» تاني');return}
+    const rm=e.target.closest('[data-rmi],[data-rme]');if(rm){if(rm.dataset.rmi!=null)S.incWords=(S.incWords||[]).filter(w=>w!==rm.dataset.rmi);else S.excWords=(S.excWords||[]).filter(w=>w!==rm.dataset.rme);S.lastFind=null;persist();$('#frm').innerHTML=wordsHTML();toast('اتشالت الكلمة — دوس «دوّر» تاني');return}
+  };
+  const d=$('#dlg');d.onclose=()=>{$('#frm').onclick=null};d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}
 }
-$('#incAdd').onclick=()=>addWord('inc');$('#excAdd').onclick=()=>addWord('exc');
-$('#incIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addWord('inc')}};
-$('#excIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addWord('exc')}};
-document.body.addEventListener('click',e=>{const t=e.target.closest('[data-rmi],[data-rme]');if(!t)return;
-  if(t.dataset.rmi!=null){S.incWords=(S.incWords||[]).filter(w=>w!==t.dataset.rmi)}else{S.excWords=(S.excWords||[]).filter(w=>w!==t.dataset.rme)}
-  S.lastFind=null;persist();renderWords();toast('اتشالت الكلمة — دوس «دوّر» تاني')});
+$('#wordsBtn').onclick=openWords;
 /* account wiring + boot */
 $('#gForm').onsubmit=gSubmit;
 $$('#gTabs .tg').forEach(b=>b.onclick=()=>gSetMode(b.dataset.gm));
