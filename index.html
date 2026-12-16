@@ -1658,7 +1658,7 @@ function openAI(){
   const d=$('#dlg');d.onclose=()=>{$('#frm').onclick=null;if(d.returnValue!=='ok')return;const q=String(new FormData($('#frm')).get('q')||'').trim();if(q)runAI(q)};
   d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}setTimeout(()=>{const t=$('#frm textarea');t&&t.focus()},50);
 }
-function runAI(raw){
+function runLocal(raw){
   const tp=parseTrip(raw);if(tp.isTrip){buildTrip(tp);return}
   const q=AN(raw),done=[];
   const num=(()=>{const m=raw.replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).match(/(\d+(?:\.\d+)?)\s*(كم|كيلو|km)/i);return m?+m[1]:null})();
@@ -1696,6 +1696,37 @@ function runAI(raw){
 }
 
 
+
+/* Gemini (Firebase AI Logic) understands free text; falls back to the local parser */
+let GEM=null;
+async function gem(){if(GEM)return GEM;await fbLoad();const a=await import(FBU+'firebase-app.js'),ai=await import(FBU+'firebase-ai.js');const A=ai.getAI(a.getApp(),{backend:new ai.GoogleAIBackend()});
+  const cfg={responseMimeType:'application/json',temperature:0.2};GEM=[ai.getGenerativeModel(A,{model:'gemini-3.1-flash-lite',generationConfig:cfg}),ai.getGenerativeModel(A,{model:'gemini-flash-latest',generationConfig:cfg})];return GEM}
+const AI_SYS=`انت مساعد داخل تطبيق «زيارات لما» لمناديب مبيعات زرعات ومستلزمات أسنان في السعودية. المستخدم بيكتب بالعامية (مصري/سعودي). حوّل طلبه لأمر JSON واحد بالشكل ده بالظبط:
+{"action":"trip|near|city|tab|answer","city":"اسم مدينة سعودية بالعربي أو فاضي","days":رقم,"per":رقم الزيارات في اليوم,"hrs":ساعات الشغل,"start":"HH:MM","withHosp":bool,"allClinics":bool,"dentalOnly":bool,"openNow":bool,"radiusKm":رقم,"status":"new|first|int|follow|quote|won|no|","query":"نص بحث","hood":"اسم حي","sort":"near|drive|many|den|abc","tab":"near|city|rec|plan|log|team","message":"جملة قصيرة بالعامية بتشرح اللي هتعمله أو الرد"}
+- trip: خطة زيارات لعدة أيام/أسبوع(6 أيام)/شهر(26 يوم). لو قال منطقة (القصيم، عسير…) حط مدينتها الرئيسية (بريدة، أبها…). لو ما حددش زيارات اليوم خليها 5، والساعات 8، والبداية 09:00.
+- near: عيادات حواليه أو في حي معيّن (hood) بفلاتر.
+- city: يشوف أحياء مدينة ويرتبها (sort).
+- tab: يفتح قسم (rec=يسجّل زيارة، plan=الخطة، log=زياراته، team=الفريق).
+- answer: سؤال عام عن استخدام التطبيق؛ رد في message.
+اكتب JSON بس من غير أي كلام تاني.`;
+async function runAI(raw){
+  toast('✨ بفكّر…');
+  let o=null;
+  try{const G=await gem();const ctx='\nالنهارده '+today()+'. مكان المستخدم الحالي: '+(S.hereLabel||'')+'.\nطلب المستخدم: '+raw;
+    for(const m of G){try{const r=await m.generateContent(AI_SYS+ctx);o=JSON.parse(r.response.text().replace(/^```json|```$/g,'').trim());break}catch(e){console.warn('gemini',e)}}}catch(e){console.warn(e)}
+  if(!o||!o.action){runLocal(raw);return}
+  const say=m=>toast('✨ '+(o.message||m));
+  if(o.action==='trip'){const st=o.start&&/^\d{1,2}:\d{2}$/.test(o.start)?+o.start.split(':')[0]*60+ +o.start.split(':')[1]:null;buildTrip({days:+o.days||1,per:+o.per||5,hrs:+o.hrs||8,st,city:o.city||'',withHosp:!!o.withHosp,allClin:!!o.allClinics});return}
+  if(o.action==='tab'&&o.tab){if(o.tab==='team'&&!isAdmin()){say('ده للمدير بس');return}showTab(o.tab);say('');return}
+  if(o.action==='answer'){$('#frm').innerHTML='<h2>✨ المساعد</h2><p style="white-space:pre-wrap">'+esc(o.message||'')+'</p><div class="acts"><button class="btn p" value="ok">تمام</button></div>';const d=$('#dlg');d.onclose=null;try{d.showModal()}catch(e){}return}
+  if(o.action==='city'){showTab('city');if(o.radiusKm){S.cityR=[5,10,15,20,30,40].reduce((a,b)=>Math.abs(b-o.radiusKm)<Math.abs(a-o.radiusKm)?b:a)}if(o.sort)$('#cSort').value=o.sort;if(o.hood)$('#cQ').value=o.hood.replace(/^حي\s*/,'');if(o.city){$('#cName').value=o.city;loadCity(o.city,false)}else loadNear(false);say('');return}
+  showTab('near');
+  fOpen=!!o.openNow;$('#tOpen').setAttribute('aria-pressed',fOpen);fDen=!!o.dentalOnly;$('#tDen').setAttribute('aria-pressed',fDen);
+  $('#fs').value=ST[o.status]?o.status:'';$('#q').value=o.query||'';S.focus='';listLimit=40;
+  if(o.radiusKm){S.rad=[1,2,3,5,10].reduce((a,b)=>Math.abs(b-o.radiusKm)<Math.abs(a-o.radiusKm)?b:a);mapDirty=true}
+  if(o.hood){geocode('حي '+o.hood.replace(/^حي\s*/,'')+(o.city?' '+o.city:'')).then(g=>{if(g){setHere(g.pt,g.label,'manual',0);save();find(false)}else toast('ما لقيتش حي '+o.hood)})}
+  persist();render();window.scrollTo({top:0,behavior:'smooth'});say('');
+}
 /* ---------- multi-day trip planner ---------- */
 const AR2=t=>String(t||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));
 const WORDN={'يوم':1,'يومين':2,'اسبوع':6,'أسبوع':6,'اسبوعين':12,'أسبوعين':12,'شهر':26};
