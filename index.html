@@ -583,7 +583,7 @@ const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}cat
 const mcol=c=>c.s==='new'?(c.o.open?'#3c9a64':'#9aa4ad'):ST[c.s][1];
 const ST={new:["لم تُزر","#9aa4ad"],first:["زيارة أولى","#3b6f95"],int:["مهتم","#3a8f8a"],follow:["متابعة","#d08a2e"],quote:["عرض سعر","#7b62c4"],won:["عميل ✓","#3c9a64"],no:["غير مهتم","#c05454"]};
 let KEY='visitsApp1';
-const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false,city:'',cityR:20,compact:true,incWords:[],excWords:[],delV:[],_sh:{},_ssh:''};
+const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false,city:'',cityR:20,compact:true,incWords:[],excWords:[],delV:[],delP:[],_sh:{},_ssh:''};
 let S=Object.assign({},DEF,jget(KEY,{}));
 const RAW=JSON.parse($('#data').textContent);
 const SEED=RAW.map(o=>({id:o.id,pid:o.id,name:o.n,area:o.a,lat:o.lat,lng:o.lng,phone:o.ph,dn:o.dn,h:o.h,src:'g'}));
@@ -942,13 +942,15 @@ function renderLog(){
     if(v.date!==last){if(last)h+='</ol>';h+='<div class="day">'+esc(fmtDay(v.date))+'</div><ol class="tl">';last=v.date}
     h+='<li style="--dot:'+ST[v.status][1]+'"><div class="row"><span><time>'+esc(v.time)+'</time> · <b>'+esc(c.name)+'</b></span><span class="chip" style="background:'+ST[v.status][1]+'">'+ST[v.status][0]+'</span></div>'+
       (v.person?'<div class="meta">قابلت: '+esc(v.person)+'</div>':'')+(v.dur?'<div class="meta">🎙 تسجيل '+mmss(v.dur)+'</div>':'')+
-      (v.notes?'<div>'+esc(v.notes)+'</div>':'')+(v.next?'<div class="meta">المتابعة: '+esc(v.next)+'</div>':'')+(v.photo?'<a href="'+v.photo+'" target="_blank" rel="noopener" class="pthumb"><img src="'+v.photo+'"></a>':'')+
+      (v.notes?'<div>'+esc(v.notes)+'</div>':'')+(v.next?'<div class="meta">المتابعة: '+esc(v.next)+'</div>':'')+(pUrl(v.photo)?'<a href="'+pUrl(v.photo)+'" target="_blank" rel="noopener" class="pthumb"><img src="'+pUrl(v.photo)+'" loading="lazy"></a>':'')+
       (v.report?'<details><summary class="meta">التقرير</summary><div class="quote">'+esc(v.report)+'</div></details>':'')+
       '<div class="acts">'+((v.transcript||v.report)?'<button class="btn" data-vw="'+esc(v.id)+'">النص والتقرير</button>':'')+'<button class="btn" data-ed="'+esc(v.id)+'">تعديل</button><button class="btn" data-del="'+esc(v.id)+'">حذف</button></div></li>'});
   $('#log').innerHTML=h?h+'</ol>':'<p class="empty">لسه مفيش زيارات. سجّل أول زيارة من أي كارت.</p>';
 }
 
 /* ---------- photo attach (compressed) ---------- */
+// only our own photos: an inline image (old visits / not uploaded yet) or a Firebase Storage link
+const pUrl=p=>{p=String(p||'');return /^data:image\/[a-z+]+;base64,[A-Za-z0-9+\/=]+$/.test(p)||/^https:\/\/firebasestorage\.googleapis\.com\//.test(p)?esc(p):''};
 let vPhoto=undefined; // undefined=unchanged, ''=removed, dataURL=new
 function compressImg(file){
   return new Promise((res,rej)=>{
@@ -965,7 +967,7 @@ function compressImg(file){
   });
 }
 function photoField(cur){
-  return '<label>📷 صورة / سكرين شوت (اختياري)<input type="file" accept="image/*" id="vfPhoto"></label><div id="vfPrev">'+(cur?'<div class="pprev"><img src="'+cur+'"><button type="button" class="btn" id="vfRm">🗑 شيل الصورة</button></div>':'')+'</div>';
+  return '<label>📷 صورة / سكرين شوت (اختياري)<input type="file" accept="image/*" id="vfPhoto"></label><div id="vfPrev">'+(pUrl(cur)?'<div class="pprev"><img src="'+pUrl(cur)+'"><button type="button" class="btn" id="vfRm">🗑 شيل الصورة</button></div>':'')+'</div>';
 }
 function wirePhoto(cur){
   vPhoto=undefined;
@@ -1163,7 +1165,7 @@ function openRecVisit(id){
   fillRecClinics();
   const sel=$('#rcl');if(![...sel.options].some(o=>o.value===v.cid)){const c=byId(v.cid);if(c)sel.insertAdjacentHTML('afterbegin','<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>')}
   sel.value=v.cid;
-  $('#rper').value=v.person||'';tx.value=v.transcript||'';$('#rep').value=v.report||'';$('#vst').value=v.status;$('#vnx').value=v.next||'';$('#vnt').value=v.notes||'';rPhoto=undefined;$('#rPrev').innerHTML=v.photo?'<div class="pprev"><img src="'+v.photo+'"><button type="button" class="btn" id="rRm">🗑 شيل الصورة</button></div>':'';const _rb=$('#rRm');if(_rb)_rb.onclick=()=>{rPhoto='';$('#rPrev').innerHTML=''};
+  $('#rper').value=v.person||'';tx.value=v.transcript||'';$('#rep').value=v.report||'';$('#vst').value=v.status;$('#vnx').value=v.next||'';$('#vnt').value=v.notes||'';rPhoto=undefined;$('#rPrev').innerHTML=pUrl(v.photo)?'<div class="pprev"><img src="'+pUrl(v.photo)+'"><button type="button" class="btn" id="rRm">🗑 شيل الصورة</button></div>':'';const _rb=$('#rRm');if(_rb)_rb.onclick=()=>{rPhoto='';$('#rPrev').innerHTML=''};
   rs='done';uiRec();showTab('rec');window.scrollTo({top:0});
 }
 function goRec(id){
@@ -1432,7 +1434,7 @@ function act(D){
   }
   else if(D.ed)openVisit(null,D.ed);
   else if(D.vw)openRecVisit(D.vw);
-  else if(D.del){const i=S.visits.findIndex(v=>v.id===D.del),old=S.visits[i];if(i<0)return;S.visits.splice(i,1);S.delV=(S.delV||[]).concat(D.del);if(curV===D.del){curV=null;uiRec()}save();toast('اتحذفت الزيارة',()=>{S.visits.push(old);S.delV=(S.delV||[]).filter(x=>x!==old.id);save()})}
+  else if(D.del){const i=S.visits.findIndex(v=>v.id===D.del),old=S.visits[i];if(i<0)return;S.visits.splice(i,1);S.delV=(S.delV||[]).concat(D.del);if(old.photoPath)S.delP=(S.delP||[]).concat({p:old.photoPath,at:Date.now()});if(curV===D.del){curV=null;uiRec()}save();toast('اتحذفت الزيارة',()=>{S.visits.push(old);S.delV=(S.delV||[]).filter(x=>x!==old.id);S.delP=(S.delP||[]).filter(x=>x.p!==old.photoPath);save()})}
   else if('more' in D){listLimit+=40;render()}
 }
 
@@ -1581,7 +1583,7 @@ const FBU='https://www.gstatic.com/firebasejs/12.7.0/';
 let FB=null,USER=null,PROFILE=null,syncT=null,syncing=false,gMode='in',TEAM=null,tPeriod='week',tRep='',tOpenV='';
 const hsh=str=>{let h=5381;for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))|0;return String(h>>>0)};
 const vHash=v=>{const o={...v};delete o.up;return hsh(JSON.stringify(o))};
-const stateOf=X=>{const o={...X};delete o.visits;delete o._sh;delete o._ssh;delete o.delV;delete o._at;return o};
+const stateOf=X=>{const o={...X};delete o.visits;delete o._sh;delete o._ssh;delete o.delV;delete o.delP;delete o._at;return o};
 function normPhone(t){let d=String(t||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(/^05\d{8}$/.test(d))d='966'+d.slice(1);else if(/^5\d{8}$/.test(d))d='966'+d;else if(/^01\d{9}$/.test(d))d='20'+d.slice(1);return /^\d{10,15}$/.test(d)?d:''}
 const phoneMail=p=>p+'@lama-visits.app';
 const showPhone=p=>p&&p.startsWith('966')?'0'+p.slice(3):p&&p.startsWith('20')?'0'+p.slice(2):'+'+p;
@@ -1655,7 +1657,7 @@ async function pullServer(){
   const [sd,vq]=await Promise.all([fs.getDoc(fs.doc(db,'users',uid,'state','main')),fs.getDocs(fs.query(fs.collection(db,'visits'),fs.where('uid','==',uid)))]);
   if(sd.exists()){
     const localDirty=hsh(JSON.stringify(stateOf(S)))!==S._ssh;
-    if(!localDirty){let srv={};try{srv=JSON.parse(sd.data().json||'{}')}catch(e){}S=Object.assign({},DEF,srv,{visits:S.visits,_sh:S._sh,delV:S.delV});S._ssh=hsh(JSON.stringify(stateOf(S)))}
+    if(!localDirty){let srv={};try{srv=JSON.parse(sd.data().json||'{}')}catch(e){}S=Object.assign({},DEF,srv,{visits:S.visits,_sh:S._sh,delV:S.delV,delP:S.delP});S._ssh=hsh(JSON.stringify(stateOf(S)))}
   }
   const del=new Set(S.delV||[]),m=new Map(S.visits.map(v=>[v.id,v])),seen=new Set();
   vq.docs.forEach(d=>{let v;try{v=JSON.parse(d.data().json)}catch(e){return}if(!v||!v.id||del.has(v.id))return;seen.add(v.id);const l=m.get(v.id);if(l&&vHash(l)!==S._sh[v.id])return;m.set(v.id,v);S._sh[v.id]=vHash(v)});
@@ -1667,10 +1669,39 @@ async function pullServer(){
 function scheduleSync(){if(!USER||!PROFILE)return;clearTimeout(syncT);syncT=setTimeout(syncNow,2500);setSyncBadge('wait')}
 window.__lvSync=scheduleSync;
 function setSyncBadge(k){const b=$('#syncB');if(!b)return;b.textContent=k==='wait'?'⏳ بيحفظ…':k==='off'?'📴 هيترفع لما النت يرجع':'☁️ محفوظ على السيرفر';b.dataset.k=k}
+/* photos live in Firebase Storage (visits/{uid}/{visitId}/{time}.jpg); the visit keeps only the link.
+   Inline (base64) photos — old visits, or ones taken offline — are uploaded on the next sync.
+   If Storage can't be reached, the photo stays inline and syncs as before. */
+let FBS=null,stOff=0;
+async function stLoad(){if(FBS)return FBS;await fbLoad();const [a,st]=await Promise.all([import(FBU+'firebase-app.js'),import(FBU+'firebase-storage.js')]);const s=st.getStorage(a.getApp());s.maxUploadRetryTime=30000;s.maxOperationRetryTime=30000;FBS={st,s};return FBS}
+async function syncPhotos(){
+  if(!USER||Date.now()<stOff||!navigator.onLine)return;
+  const delP=(S.delP||[]),now=Date.now();
+  const todo=S.visits.filter(v=>(v.photo&&v.photo.startsWith('data:'))||(v.photoPath&&!v.photo));
+  if(!todo.length&&!delP.some(x=>now-x.at>60000))return;
+  let F;try{F=await stLoad()}catch(e){stOff=now+600000;return}
+  const {st,s}=F,uid=USER.uid,drop=p=>st.deleteObject(st.ref(s,p)).catch(e=>{if(e&&e.code!=='storage/object-not-found')throw e});
+  for(const v of todo){
+    if(!v.photo){S.delP=(S.delP||[]).concat({p:v.photoPath,at:0});delete v.photoPath;continue}
+    const d=v.photo,path='visits/'+uid+'/'+v.id+'/'+Date.now()+'.jpg',r=st.ref(s,path);
+    try{
+      await st.uploadString(r,d,'data_url',{contentType:'image/jpeg'});
+      const url=await st.getDownloadURL(r);
+      if(v.photo!==d||!S.visits.includes(v)){drop(path).catch(()=>{});continue}
+      if(v.photoPath)S.delP=(S.delP||[]).concat({p:v.photoPath,at:0});
+      v.photo=url;v.photoPath=path;
+      if(rPhoto===d)rPhoto=undefined;
+    }catch(e){console.warn('photo upload',e);stOff=Date.now()+600000;break}
+  }
+  const keep=[];
+  for(const x of (S.delP||[])){if(Date.now()-x.at<=60000){keep.push(x);continue}try{await drop(x.p)}catch(e){keep.push(x)}}
+  S.delP=keep;jset(KEY,S);
+}
 async function syncNow(){
   if(!USER||!PROFILE||syncing||!FB)return;syncing=true;
   const {fs,db}=FB,uid=USER.uid,ops=[];
   try{
+    try{await syncPhotos()}catch(e){console.warn('photos',e)}
     const st=stateOf(S),js=JSON.stringify(st),h=hsh(js);
     if(h!==S._ssh){ops.push(fs.setDoc(fs.doc(db,'users',uid,'state','main'),{json:js,at:Date.now()}));S._ssh=h}
     for(const v of S.visits){const h2=vHash(v);if(S._sh[v.id]===h2)continue;const c=byId(v.cid)||{};
@@ -1792,7 +1823,7 @@ function renderTeam(){
   h+='<div class="card"><h2>مقارنة بين المناديب</h2>'+(per.length?per.map(p=>'<div class="bar"><div class="row"><b>'+esc(p.u.name)+(p.u.role==='admin'?' <small class="note">(مدير)</small>':'')+'</b><span class="km">'+p.n+' زيارة</span></div><div class="track">'+Object.entries(ST).filter(([k])=>p.bs[k]).map(([k,[n,c]])=>'<i title="'+n+': '+p.bs[k]+'" style="width:'+(p.bs[k]/mx*100)+'%;background:'+c+'"></i>').join('')+'</div><div class="meta">'+(Object.entries(ST).filter(([k])=>p.bs[k]).map(([k,[n]])=>n+' '+p.bs[k]).join(' · ')||'مفيش زيارات في الفترة دي')+(p.last?' · آخر زيارة '+esc(fmtDay(p.last.date))+' '+esc(p.last.time||''):'')+'</div><div class="acts2"><button data-trp="'+p.u.uid+'">زياراته</button><a href="tel:+'+esc(p.u.phone)+'">اتصل ↗</a>'+(p.u.role!=='admin'?'<button data-toff="'+p.u.uid+'">إيقاف الحساب</button>':'')+'</div></div>').join(''):'<p class="note">مفيش مناديب لسه.</p>')+'</div>';
   const L=V.filter(x=>!tRep||x.uid===tRep).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
   h+='<div class="dh"><h2>الزيارات</h2><span class="note">'+L.length+' زيارة</span></div><div class="tools"><select id="tRepSel"><option value="">كل المناديب</option>'+act.map(u=>'<option value="'+u.uid+'"'+(tRep===u.uid?' selected':'')+'>'+esc(u.name)+'</option>').join('')+'</select></div>';
-  h+=L.length?'<div class="list">'+L.slice(0,200).map(x=>{const v=x.v||{},[sn,sc]=ST[x.status]||['—','#9aa4ad'],op=tOpenV===x.doc;return '<article class="c"><div class="row"><h3>'+esc(x.clinic||'عيادة')+'</h3><span class="chip" style="background:'+sc+'">'+sn+'</span></div><div class="meta">'+esc(fmtDay(x.date))+' '+esc(x.time||'')+' · <b>'+esc(x.rep)+'</b>'+(x.area?' · '+esc(x.area):'')+'</div>'+(v.person?'<div class="meta">قابل: '+esc(v.person)+'</div>':'')+(v.notes?'<div class="meta">'+esc(v.notes)+'</div>':'')+(v.next?'<div class="meta">المتابعة: '+esc(v.next)+'</div>':'')+((v.transcript||v.report)?'<div class="acts2"><button data-tov="'+x.doc+'">'+(op?'اقفل النص والتقرير':'النص والتقرير')+'</button>'+(x.lat?'<a target="_blank" rel="noopener" href="'+esc(gmUrl({lat:x.lat,lng:x.lng}))+'">مكان العيادة ↗</a>':'')+'</div>':'')+(v.photo?'<a href="'+v.photo+'" target="_blank" rel="noopener" class="pthumb"><img src="'+v.photo+'"></a>':'')+(op?(v.report?'<div class="quote" style="max-height:none">'+esc(v.report)+'</div>':'')+(v.transcript?'<div class="quote">'+esc(v.transcript)+'</div>':''):'')+'</article>'}).join('')+'</div>':'<p class="empty">مفيش زيارات في الفترة دي.</p>';
+  h+=L.length?'<div class="list">'+L.slice(0,200).map(x=>{const v=x.v||{},[sn,sc]=ST[x.status]||['—','#9aa4ad'],op=tOpenV===x.doc;return '<article class="c"><div class="row"><h3>'+esc(x.clinic||'عيادة')+'</h3><span class="chip" style="background:'+sc+'">'+sn+'</span></div><div class="meta">'+esc(fmtDay(x.date))+' '+esc(x.time||'')+' · <b>'+esc(x.rep)+'</b>'+(x.area?' · '+esc(x.area):'')+'</div>'+(v.person?'<div class="meta">قابل: '+esc(v.person)+'</div>':'')+(v.notes?'<div class="meta">'+esc(v.notes)+'</div>':'')+(v.next?'<div class="meta">المتابعة: '+esc(v.next)+'</div>':'')+((v.transcript||v.report)?'<div class="acts2"><button data-tov="'+x.doc+'">'+(op?'اقفل النص والتقرير':'النص والتقرير')+'</button>'+(x.lat?'<a target="_blank" rel="noopener" href="'+esc(gmUrl({lat:x.lat,lng:x.lng}))+'">مكان العيادة ↗</a>':'')+'</div>':'')+(pUrl(v.photo)?'<a href="'+pUrl(v.photo)+'" target="_blank" rel="noopener" class="pthumb"><img src="'+pUrl(v.photo)+'" loading="lazy"></a>':'')+(op?(v.report?'<div class="quote" style="max-height:none">'+esc(v.report)+'</div>':'')+(v.transcript?'<div class="quote">'+esc(v.transcript)+'</div>':''):'')+'</article>'}).join('')+'</div>':'<p class="empty">مفيش زيارات في الفترة دي.</p>';
   $('#teamBody').innerHTML=h;
   drawTeamMap();clearTimeout(teamTimer);teamTimer=setTimeout(()=>{if(tab==='team'){TEAM=null;loadTeam()}},60000);
   const sel=$('#tRepSel');if(sel)sel.onchange=e=>{tRep=e.target.value;renderTeam()};

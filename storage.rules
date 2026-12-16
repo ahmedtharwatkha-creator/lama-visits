@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// زيارات لما: صور الزيارات في Firebase Storage
+// المسار: visits/{uid}/{visitId}/{time}.jpg
+// - المندوب المعتمد يرفع ويقرأ ويمسح صور زياراته هو بس
+// - المدير يقرأ صور كل المناديب
+// - صور بس، وأقل من ١ ميجا (التطبيق بيضغط الصورة لحوالي ١٥٠ كيلو)
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function me() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
+    }
+    function isAdmin() { return signedIn() && me().role == 'admin'; }
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid
+        && (me().approved == true || me().role == 'admin');
+    }
+
+    match /visits/{uid}/{visitId}/{file} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid)
+        && request.resource.size < 1 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isOwner(uid);
+    }
+
+    // أي حاجة تانية مقفولة
+    match /{all=**} {
+      allow read, write: if false;
+    }
+  }
+}
