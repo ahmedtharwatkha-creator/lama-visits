@@ -193,6 +193,7 @@ body.mapfs{overflow:hidden}
 .c.mini{cursor:pointer;gap:2px;padding-block:9px}.c.mini h3{font-size:14.5px}
 .reptip{font-weight:700;font-family:inherit;direction:rtl}
 .gd{border-top:1px solid var(--line);padding-top:10px;margin-top:4px}.gd:first-of-type{border-top:0}.gd b{color:var(--pri);font-size:15px}.gd p{margin:4px 0 0;font-size:14px;line-height:1.7;color:var(--ink)}
+.badge{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;background:#cf4b4b;color:#fff;font-size:12px;font-weight:700;border-radius:99px;margin-inline-start:5px;padding:0 6px}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -328,7 +329,7 @@ body.mapfs{overflow:hidden}
   <button class="tab" data-t="rec">🎙 زيارة<span class="dot" id="recDot" hidden></span></button>
   <button class="tab" data-t="plan">الخطة <span id="planN"></span></button>
   <button class="tab" data-t="log">السجل</button>
-  <button class="tab" data-t="team" id="tabTeam" hidden>👥 الفريق</button>
+  <button class="tab" data-t="team" id="tabTeam" hidden>👥 الفريق<span class="badge" id="teamBadge" hidden></span></button>
 </nav>
 
 <section id="v-near"><div class="cols"><div class="side">
@@ -1556,6 +1557,7 @@ async function onUser(user){
   $('#tabTeam').hidden=!isAdmin();
   try{fs.updateDoc(fs.doc(db,'users',user.uid),{lastSeen:fs.serverTimestamp()}).catch(()=>{})}catch(e){}
   startLocShare();
+  if(isAdmin()){askNotif();checkPending(false);clearInterval(pendTimer);pendTimer=setInterval(()=>checkPending(true),45000)}
   try{await pullServer()}catch(e){toast('هشتغل من غير نت، والبيانات هتترفع لما النت يرجع')}
   render();fillRecClinics();
 }
@@ -1637,6 +1639,34 @@ function drawTeamMap(){
   });
   setTimeout(()=>{teamMap.invalidateSize();if(pts.length)teamMap.fitBounds(L.latLngBounds(pts).pad(0.3),{maxZoom:15});else teamMap.setView(S.herePt,11)},50);
 }
+
+/* ---------- admin notifications for new signups ---------- */
+let pendSeen=null,pendTimer=null;
+async function checkPending(announce){
+  if(!isAdmin()||!FB)return;
+  try{
+    const {fs,db}=FB,snap=await fs.getDocs(fs.query(fs.collection(db,'users'),fs.where('approved','==',false)));
+    const pend=snap.docs.map(d=>({uid:d.id,...d.data()})).filter(u=>u.role!=='admin');
+    const n=pend.length;
+    $('#teamBadge').textContent=n?n:'';$('#teamBadge').hidden=!n;
+    if(announce&&pendSeen!=null){
+      const fresh=pend.filter(u=>!pendSeen.includes(u.uid));
+      if(fresh.length){
+        const names=fresh.map(u=>u.name).join('، ');
+        toast('🔔 طلب حساب جديد: '+names);
+        notify('طلب حساب جديد في زيارات لما',names+' عايز ينضم للفريق. افتح «الفريق» ووافق.');
+        if(tab==='team'){TEAM=null;renderTeam()}
+      }
+    }
+    pendSeen=pend.map(u=>u.uid);
+  }catch(e){}
+}
+function notify(title,body){
+  try{if(!('Notification' in window)||Notification.permission!=='granted')return;new Notification(title,{body,icon:'icon-192.png',tag:'lama-signup'})}catch(e){}
+}
+function askNotif(){
+  try{if('Notification' in window&&Notification.permission==='default')setTimeout(()=>Notification.requestPermission().catch(()=>{}),4000)}catch(e){}
+}
 /* ---------- team (admin) ---------- */
 async function loadTeam(){
   const {fs,db}=FB;$('#teamBody').innerHTML='<p class="note">بيحمّل بيانات الفريق…</p>';
@@ -1644,6 +1674,7 @@ async function loadTeam(){
     const [us,vs,rq]=await Promise.all([fs.getDocs(fs.collection(db,'users')),fs.getDocs(fs.collection(db,'visits')),fs.getDocs(fs.collection(db,'requests')).catch(()=>({docs:[]}))]);
     TEAM={reqs:rq.docs.map(d=>({id:d.id,...d.data()})),users:us.docs.map(d=>({uid:d.id,...d.data()})),visits:vs.docs.map(d=>{const x=d.data();let v={};try{v=JSON.parse(x.json)}catch(e){}return {...x,doc:d.id,v}}),at:Date.now()};
   }catch(e){$('#teamBody').innerHTML='<p class="note cl">ما قدرتش أجيب بيانات الفريق ('+esc(e.code||e.message)+').</p>';return}
+  pendSeen=(TEAM.users||[]).filter(u=>!u.approved&&u.role!=='admin').map(u=>u.uid);const pn=pendSeen.length;$('#teamBadge').textContent=pn?pn:'';$('#teamBadge').hidden=!pn;
   renderTeam();
 }
 function periodOk(dt){if(!dt)return tPeriod==='all';const t=today();if(tPeriod==='today')return dt===t;if(tPeriod==='all')return true;const d=new Date();if(tPeriod==='week')d.setDate(d.getDate()-d.getDay());else d.setDate(1);return dt>=today(d)&&dt<=t}
