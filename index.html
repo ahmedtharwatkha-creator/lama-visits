@@ -200,6 +200,16 @@ body.mapfs{overflow:hidden}
 .wtags{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .wtag{background:var(--pri-soft);color:var(--pri);border:1px solid var(--pri);border-radius:99px;padding:6px 14px;font-size:14px;font-weight:600;cursor:pointer}
 .wtag.ex{background:#fbeeee;color:#b94444;border-color:#e3b1b1}
+.stat.tap{cursor:pointer;text-align:center;font:inherit}
+.stat.tap:active{transform:scale(.98)}
+.nlist{display:grid;gap:8px;max-height:60vh;overflow:auto}
+.nrow{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.nrow .km{font-size:13px}
+.nrow b{font-size:15px;overflow-wrap:anywhere}
+.nact{display:flex;gap:8px;flex-wrap:wrap}
+.nact .btn{flex:1 1 auto;min-height:38px;font-size:13px;padding:4px 8px}
+.pprev{margin-top:8px}.pprev img{max-width:100%;max-height:240px;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:8px}
+.pthumb{display:inline-block;margin-top:6px}.pthumb img{max-height:120px;max-width:100%;border-radius:10px;border:1px solid var(--line)}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -420,6 +430,7 @@ body.mapfs{overflow:hidden}
       <label>موعد المتابعة<input type="date" id="vnx"></label>
     </div>
     <label>ملاحظات سريعة<textarea id="vnt" rows="2"></textarea></label>
+    <label>📷 صورة / سكرين شوت (اختياري)<input type="file" accept="image/*" id="rPhoto"></label><div id="rPrev"></div>
     <button class="btn p" id="savev">احفظ الزيارة</button>
   </section>
   <section class="card stack" data-show="done">
@@ -931,22 +942,51 @@ function renderLog(){
     if(v.date!==last){if(last)h+='</ol>';h+='<div class="day">'+esc(fmtDay(v.date))+'</div><ol class="tl">';last=v.date}
     h+='<li style="--dot:'+ST[v.status][1]+'"><div class="row"><span><time>'+esc(v.time)+'</time> · <b>'+esc(c.name)+'</b></span><span class="chip" style="background:'+ST[v.status][1]+'">'+ST[v.status][0]+'</span></div>'+
       (v.person?'<div class="meta">قابلت: '+esc(v.person)+'</div>':'')+(v.dur?'<div class="meta">🎙 تسجيل '+mmss(v.dur)+'</div>':'')+
-      (v.notes?'<div>'+esc(v.notes)+'</div>':'')+(v.next?'<div class="meta">المتابعة: '+esc(v.next)+'</div>':'')+
+      (v.notes?'<div>'+esc(v.notes)+'</div>':'')+(v.next?'<div class="meta">المتابعة: '+esc(v.next)+'</div>':'')+(v.photo?'<a href="'+v.photo+'" target="_blank" rel="noopener" class="pthumb"><img src="'+v.photo+'"></a>':'')+
       (v.report?'<details><summary class="meta">التقرير</summary><div class="quote">'+esc(v.report)+'</div></details>':'')+
       '<div class="acts">'+((v.transcript||v.report)?'<button class="btn" data-vw="'+esc(v.id)+'">النص والتقرير</button>':'')+'<button class="btn" data-ed="'+esc(v.id)+'">تعديل</button><button class="btn" data-del="'+esc(v.id)+'">حذف</button></div></li>'});
   $('#log').innerHTML=h?h+'</ol>':'<p class="empty">لسه مفيش زيارات. سجّل أول زيارة من أي كارت.</p>';
 }
+
+/* ---------- photo attach (compressed) ---------- */
+let vPhoto=undefined; // undefined=unchanged, ''=removed, dataURL=new
+function compressImg(file){
+  return new Promise((res,rej)=>{
+    if(!file||!/^image\//.test(file.type)){rej(new Error('مش صورة'));return}
+    const fr=new FileReader();
+    fr.onload=()=>{const img=new Image();img.onload=()=>{
+      const M=1100,sc=Math.min(1,M/Math.max(img.width,img.height)),w=Math.round(img.width*sc),hh=Math.round(img.height*sc);
+      const cv=document.createElement('canvas');cv.width=w;cv.height=hh;cv.getContext('2d').drawImage(img,0,0,w,hh);
+      let q=0.6,out=cv.toDataURL('image/jpeg',q);
+      while(out.length>160000&&q>0.3){q-=0.1;out=cv.toDataURL('image/jpeg',q)}
+      res(out);
+    };img.onerror=rej;img.src=fr.result};
+    fr.onerror=rej;fr.readAsDataURL(file);
+  });
+}
+function photoField(cur){
+  return '<label>📷 صورة / سكرين شوت (اختياري)<input type="file" accept="image/*" id="vfPhoto"></label><div id="vfPrev">'+(cur?'<div class="pprev"><img src="'+cur+'"><button type="button" class="btn" id="vfRm">🗑 شيل الصورة</button></div>':'')+'</div>';
+}
+function wirePhoto(cur){
+  vPhoto=undefined;
+  const inp=$('#vfPhoto');if(!inp)return;
+  inp.onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=await compressImg(f);vPhoto=d;$('#vfPrev').innerHTML='<div class="pprev"><img src="'+d+'"><button type="button" class="btn" id="vfRm">🗑 شيل الصورة</button></div>';wireRm()}catch(err){toast('ما قدرتش أحمّل الصورة')}};
+  wireRm();
+}
+function wireRm(){const b=$('#vfRm');if(b)b.onclick=()=>{vPhoto='';$('#vfPrev').innerHTML=''}}
 function openVisit(cid,vid){
   const v=vid?S.visits.find(x=>x.id===vid):{date:today(),time:hhmm(),status:'first'},c=byId(cid||v.cid)||{name:'(غير محددة)',id:''};
-  $('#frm').innerHTML='<h2>'+(vid?'تعديل زيارة':'زيارة')+' · '+esc(c.name)+'</h2><div class="two"><label>التاريخ<input type="date" name="date" value="'+esc(v.date)+'" required></label><label>الوقت<input type="time" name="time" value="'+esc(v.time)+'"></label></div><label>النتيجة<select name="status">'+Object.entries(ST).filter(([k])=>k!=='new').map(([k,[n]])=>'<option value="'+k+'"'+(k===v.status?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label>قابلت مين (د./مدير مشتريات…)<input name="person" value="'+esc(v.person||'')+'"></label><label>ملاحظات<textarea name="notes" rows="3">'+esc(v.notes||'')+'</textarea></label><label>موعد المتابعة<input type="date" name="next" value="'+esc(v.next||'')+'"></label><div class="acts"><button class="btn p" value="ok">احفظ</button><button class="btn" value="cancel" formnovalidate>إلغاء</button></div>';
+  $('#frm').innerHTML='<h2>'+(vid?'تعديل زيارة':'زيارة')+' · '+esc(c.name)+'</h2><div class="two"><label>التاريخ<input type="date" name="date" value="'+esc(v.date)+'" required></label><label>الوقت<input type="time" name="time" value="'+esc(v.time)+'"></label></div><label>النتيجة<select name="status">'+Object.entries(ST).filter(([k])=>k!=='new').map(([k,[n]])=>'<option value="'+k+'"'+(k===v.status?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label>قابلت مين (د./مدير مشتريات…)<input name="person" value="'+esc(v.person||'')+'"></label><label>ملاحظات<textarea name="notes" rows="3">'+esc(v.notes||'')+'</textarea></label><label>موعد المتابعة<input type="date" name="next" value="'+esc(v.next||'')+'"></label>'+photoField(v.photo)+'<div class="acts"><button class="btn p" value="ok">احفظ</button><button class="btn" value="cancel" formnovalidate>إلغاء</button></div>';
   const d=$('#dlg');
   d.onclose=()=>{
     if(d.returnValue!=='ok')return;
     const o=Object.fromEntries(new FormData($('#frm')));
-    if(vid)Object.assign(v,o);else{S.visits.push({id:'v'+Date.now(),cid:c.id,...o});if(o.date===today())S.plan=S.plan.filter(p=>p!==c.id)}
+    if(vPhoto!==undefined)o.photo=vPhoto||'';
+    if(vid){Object.assign(v,o);if(vPhoto==='')delete v.photo}else{const nv={id:'v'+Date.now(),cid:c.id,...o};if(!nv.photo)delete nv.photo;S.visits.push(nv);if(o.date===today())S.plan=S.plan.filter(p=>p!==c.id)}
     save('اتسجلت الزيارة ✓');
   };
   d.returnValue='';try{d.showModal()}catch(e){d.setAttribute('open','')}
+  wirePhoto(v.photo);
 }
 function openAdd(){
   const here=S.hereSrc==='gps'?S.herePt[0].toFixed(6)+', '+S.herePt[1].toFixed(6):'';
@@ -988,7 +1028,8 @@ function fillRecClinics(){
   $('#rnewl').hidden=sel.value!=='__new';
 }
 function setDefaultStatus(){const id=$('#rcl').value;if(curV||!id||id==='__new'){return}$('#vst').value=visitsOf(id).length?'follow':'first'}
-function vfields(){return{status:$('#vst').value,next:$('#vnx').value,notes:$('#vnt').value,person:$('#rper').value.trim(),transcript:tx.value,report:$('#rep').value,dur:Math.round(elapsed())}}
+let rPhoto=undefined;
+function vfields(){const f={status:$('#vst').value,next:$('#vnx').value,notes:$('#vnt').value,person:$('#rper').value.trim(),transcript:tx.value,report:$('#rep').value,dur:Math.round(elapsed())};if(rPhoto!==undefined)f.photo=rPhoto||'';return f}
 function draft(){if(curV)return;jset('lv-draft',{cid:$('#rcl').value,nn:$('#rnew').value,per:$('#rper').value,text:tx.value,acc:elapsed(),at:startedAt,pt:startPt,rep:$('#rep').value,st:$('#vst').value,nx:$('#vnx').value,nt:$('#vnt').value})}
 function clearDraft(){try{localStorage.removeItem('lv-draft')}catch(e){}}
 const syncV=debounce(()=>{
@@ -1041,6 +1082,7 @@ function halt(next){
 function resetRec(){
   halt('idle');acc=0;startedAt=null;startPt=null;curV=null;
   tx.value='';$('#rep').value='';$('#rper').value='';$('#vnt').value='';$('#vnx').value='';$('#rnew').value='';
+  rPhoto=undefined;if($('#rPrev'))$('#rPrev').innerHTML='';if($('#rPhoto'))$('#rPhoto').value='';
   clearDraft();msg('');fillRecClinics();uiRec();
 }
 function resolveClinic(create){
@@ -1121,7 +1163,7 @@ function openRecVisit(id){
   fillRecClinics();
   const sel=$('#rcl');if(![...sel.options].some(o=>o.value===v.cid)){const c=byId(v.cid);if(c)sel.insertAdjacentHTML('afterbegin','<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>')}
   sel.value=v.cid;
-  $('#rper').value=v.person||'';tx.value=v.transcript||'';$('#rep').value=v.report||'';$('#vst').value=v.status;$('#vnx').value=v.next||'';$('#vnt').value=v.notes||'';
+  $('#rper').value=v.person||'';tx.value=v.transcript||'';$('#rep').value=v.report||'';$('#vst').value=v.status;$('#vnx').value=v.next||'';$('#vnt').value=v.notes||'';rPhoto=undefined;$('#rPrev').innerHTML=v.photo?'<div class="pprev"><img src="'+v.photo+'"><button type="button" class="btn" id="rRm">🗑 شيل الصورة</button></div>':'';const _rb=$('#rRm');if(_rb)_rb.onclick=()=>{rPhoto='';$('#rPrev').innerHTML=''};
   rs='done';uiRec();showTab('rec');window.scrollTo({top:0});
 }
 function goRec(id){
@@ -1271,7 +1313,7 @@ function renderCity(){
   if(!dr)fetchDrive();
   const K=CITY.K,den=K.filter(k=>k.k==='d').length,hos=K.filter(k=>k.k==='h').length,withK=rows.filter(r=>r.n).length;
   const cd=hav(H,CITY.C),moved=CITY.near&&cd>0.5;
-  $('#cSum').innerHTML='<div class="stats"><div class="stat"><b>'+rows.length+'</b><span>حي '+(CITY.near?'في نطاق '+CITY.R+' كم حواليك':'في '+esc(CITY.name))+' ('+withK+' فيهم عيادات)</span></div><div class="stat"><b>'+K.length+'</b><span>عيادة ومستشفى</span></div><div class="stat"><b>'+den+'</b><span>🦷 أسنان · 🏥 '+hos+' مستشفى</span></div></div>'+
+  $('#cSum').innerHTML='<div class="stats"><div class="stat"><b>'+rows.length+'</b><span>حي '+(CITY.near?'في نطاق '+CITY.R+' كم حواليك':'في '+esc(CITY.name))+' ('+withK+' فيهم عيادات)</span></div><button class="stat tap" data-names="all"><b>'+K.length+'</b><span>عيادة ومستشفى 👁️</span></button><button class="stat tap" data-names="dh"><b>'+den+'</b><span>🦷 أسنان · 🏥 '+hos+' مستشفى 👁️</span></button></div>'+
     (moved?'<p class="note cl">نقطة البداية اتغيرت من ساعة ما جبت الأحياء دي. <button class="lnk" data-cnear="1" data-force="1">هات الأحياء حوالين المكان الجديد</button></p>':'')+
     '<p class="note">'+(CITY.near?'الأحياء دي حوالين نقطة البداية':'وسط '+esc(CITY.name)+' على بعد <b>'+km(cd)+'</b> منك (خط مستقيم)')+(dr&&dr.pending?' · بيحسب مسافة السواقة لكل حي…':dr&&dr.failed?' · مسافة السواقة مش متاحة دلوقتي':'')+'. البيانات من OpenStreetMap '+ago(CITY.at)+'، وممكن تكون ناقصة. <button class="lnk" id="cRef">حدّث البيانات</button></p>'+
     (rows.length?'':'<p class="note cl">OpenStreetMap مفيهوش أحياء متسجّلة للمدينة دي. جرّب نطاق أكبر أو اسم تاني.</p>');
@@ -1419,6 +1461,25 @@ document.body.addEventListener('click',e=>{
 $('#cPick2').onchange=e=>{const id=e.target.value;if(!id)return;openCards.add(id);act({go:id});e.target.value=''};
 $('#tCompact').onclick=e=>{S.compact=!S.compact;openCards.clear();persist();render()};
 document.body.addEventListener('click',e=>{if(e.target.closest('a,button'))return;const t=e.target.closest('[data-cx]');if(!t)return;const id=t.dataset.cx;openCards.has(id)?openCards.delete(id):openCards.add(id);render()});
+
+/* ---------- names list dialog (clinics / hospitals) ---------- */
+function openNames(kind){
+  if(!CITY||!CITY.K){toast('اعرض مدينة أو أحياء الأول');return}
+  const H=S.herePt;
+  let list=CITY.K.map(k=>({k,d:hav(H,[k.lat,k.lng])}));
+  let title='كل العيادات والمستشفيات';
+  if(kind==='dent'){list=list.filter(x=>x.k.k==='d');title='عيادات الأسنان'}
+  else if(kind==='hosp'){list=list.filter(x=>x.k.k==='h');title='المستشفيات'}
+  list.sort((a,b)=>(a.k.k==='d'?0:1)-(b.k.k==='d'?0:1)||a.d-b.d);
+  const body='<h2>🏥 '+esc(title)+' ('+list.length+')</h2>'+
+    (kind==='dh'?'<div class="chips" style="margin-bottom:8px"><button type="button" class="tg" data-nk="dent" aria-pressed="false">🦷 أسنان</button><button type="button" class="tg" data-nk="hosp" aria-pressed="false">🏥 مستشفيات</button></div>':'')+
+    '<div class="nlist">'+list.map(({k,d})=>'<div class="nrow"><div><b>'+(k.k==='h'?'🏥 ':k.k==='d'?'🦷 ':'')+esc(k.name)+'</b>'+(k.a?'<small class="note"> · حي '+esc(k.a)+'</small>':'')+'</div><span class="km">'+km(d)+'</span><div class="nact"><a class="btn" target="_blank" rel="noopener" href="'+esc(dirUrl(k))+'">الطريق</a>'+(k.ph?'<a class="btn" href="tel:'+esc(k.ph)+'">اتصل</a>':'')+'<a class="btn" target="_blank" rel="noopener" href="'+esc(gmUrl(k))+'">جوجل</a></div></div>').join('')+'</div>'+
+    '<div class="acts"><button class="btn p" value="ok">تمام</button></div>';
+  $('#frm').innerHTML=body;
+  $('#frm').onclick=e=>{const t=e.target.closest('[data-nk]');if(t){openNames(t.dataset.nk)}};
+  const dd=$('#dlg');dd.onclose=()=>{$('#frm').onclick=null};dd.returnValue='';try{dd.showModal()}catch(e){dd.setAttribute('open','')}
+  $('#dlg').scrollTop=0;
+}
 /* city wiring */
 $('#cGov').onchange=e=>{const v=e.target.value;if(v){$('#cName').value=v;loadCity(v,false)}};
 $('#cGo').onclick=()=>{const v=$('#cName').value.trim();if(v)loadCity(v,false);else toast('اكتب اسم المدينة أو دوس «الأحياء القريبة مني»')};
@@ -1431,11 +1492,14 @@ $('#cQ').oninput=()=>renderCity();$('#cSort').onchange=()=>renderCity();
 $('#cHide').onclick=e=>{cHide=!cHide;e.currentTarget.setAttribute('aria-pressed',cHide);renderCity()};
 document.body.addEventListener('click',e=>{
   if(e.target.closest('#cRef')){if(CITY)CITY.near?loadNear(true):loadCity(CITY.name,true);return}
+  const nm=e.target.closest('[data-names]');if(nm){openNames(nm.dataset.names==='dh'?'dh':'all');return}
   const t=e.target.closest('[data-cnear],[data-csel],[data-cclr],[data-cq],[data-csec],[data-cd],[data-cw],[data-cpl],[data-crec]');
   if(t)cAct(t.dataset);
 });
 if(S.city){CITY=jget(ckey(S.city),null)}
 /* recorder wiring */
+$('#rPhoto')&&($('#rPhoto').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=await compressImg(f);rPhoto=d;$('#rPrev').innerHTML='<div class="pprev"><img src="'+d+'"><button type="button" class="btn" id="rRm">🗑 شيل الصورة</button></div>';const b=$('#rRm');if(b)b.onclick=()=>{rPhoto='';$('#rPrev').innerHTML=''};syncV()}catch(err){toast('ما قدرتش أحمّل الصورة')}});
+
 $('#go').onclick=begin;$('#resume').onclick=begin;$('#cont').onclick=begin;
 $('#pause').onclick=()=>halt('paused');
 $('#finish').onclick=()=>{halt('done');if(!tx.value.trim())msg('النص فاضي. لو الميكروفون ما اشتغلش اكتب ملاحظاتك بإيدك في المربع.')};
@@ -1728,7 +1792,7 @@ function renderTeam(){
   h+='<div class="card"><h2>مقارنة بين المناديب</h2>'+(per.length?per.map(p=>'<div class="bar"><div class="row"><b>'+esc(p.u.name)+(p.u.role==='admin'?' <small class="note">(مدير)</small>':'')+'</b><span class="km">'+p.n+' زيارة</span></div><div class="track">'+Object.entries(ST).filter(([k])=>p.bs[k]).map(([k,[n,c]])=>'<i title="'+n+': '+p.bs[k]+'" style="width:'+(p.bs[k]/mx*100)+'%;background:'+c+'"></i>').join('')+'</div><div class="meta">'+(Object.entries(ST).filter(([k])=>p.bs[k]).map(([k,[n]])=>n+' '+p.bs[k]).join(' · ')||'مفيش زيارات في الفترة دي')+(p.last?' · آخر زيارة '+esc(fmtDay(p.last.date))+' '+esc(p.last.time||''):'')+'</div><div class="acts2"><button data-trp="'+p.u.uid+'">زياراته</button><a href="tel:+'+esc(p.u.phone)+'">اتصل ↗</a>'+(p.u.role!=='admin'?'<button data-toff="'+p.u.uid+'">إيقاف الحساب</button>':'')+'</div></div>').join(''):'<p class="note">مفيش مناديب لسه.</p>')+'</div>';
   const L=V.filter(x=>!tRep||x.uid===tRep).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
   h+='<div class="dh"><h2>الزيارات</h2><span class="note">'+L.length+' زيارة</span></div><div class="tools"><select id="tRepSel"><option value="">كل المناديب</option>'+act.map(u=>'<option value="'+u.uid+'"'+(tRep===u.uid?' selected':'')+'>'+esc(u.name)+'</option>').join('')+'</select></div>';
-  h+=L.length?'<div class="list">'+L.slice(0,200).map(x=>{const v=x.v||{},[sn,sc]=ST[x.status]||['—','#9aa4ad'],op=tOpenV===x.doc;return '<article class="c"><div class="row"><h3>'+esc(x.clinic||'عيادة')+'</h3><span class="chip" style="background:'+sc+'">'+sn+'</span></div><div class="meta">'+esc(fmtDay(x.date))+' '+esc(x.time||'')+' · <b>'+esc(x.rep)+'</b>'+(x.area?' · '+esc(x.area):'')+'</div>'+(v.person?'<div class="meta">قابل: '+esc(v.person)+'</div>':'')+(v.notes?'<div class="meta">'+esc(v.notes)+'</div>':'')+(v.next?'<div class="meta">المتابعة: '+esc(v.next)+'</div>':'')+((v.transcript||v.report)?'<div class="acts2"><button data-tov="'+x.doc+'">'+(op?'اقفل النص والتقرير':'النص والتقرير')+'</button>'+(x.lat?'<a target="_blank" rel="noopener" href="'+esc(gmUrl({lat:x.lat,lng:x.lng}))+'">مكان العيادة ↗</a>':'')+'</div>':'')+(op?(v.report?'<div class="quote" style="max-height:none">'+esc(v.report)+'</div>':'')+(v.transcript?'<div class="quote">'+esc(v.transcript)+'</div>':''):'')+'</article>'}).join('')+'</div>':'<p class="empty">مفيش زيارات في الفترة دي.</p>';
+  h+=L.length?'<div class="list">'+L.slice(0,200).map(x=>{const v=x.v||{},[sn,sc]=ST[x.status]||['—','#9aa4ad'],op=tOpenV===x.doc;return '<article class="c"><div class="row"><h3>'+esc(x.clinic||'عيادة')+'</h3><span class="chip" style="background:'+sc+'">'+sn+'</span></div><div class="meta">'+esc(fmtDay(x.date))+' '+esc(x.time||'')+' · <b>'+esc(x.rep)+'</b>'+(x.area?' · '+esc(x.area):'')+'</div>'+(v.person?'<div class="meta">قابل: '+esc(v.person)+'</div>':'')+(v.notes?'<div class="meta">'+esc(v.notes)+'</div>':'')+(v.next?'<div class="meta">المتابعة: '+esc(v.next)+'</div>':'')+((v.transcript||v.report)?'<div class="acts2"><button data-tov="'+x.doc+'">'+(op?'اقفل النص والتقرير':'النص والتقرير')+'</button>'+(x.lat?'<a target="_blank" rel="noopener" href="'+esc(gmUrl({lat:x.lat,lng:x.lng}))+'">مكان العيادة ↗</a>':'')+'</div>':'')+(v.photo?'<a href="'+v.photo+'" target="_blank" rel="noopener" class="pthumb"><img src="'+v.photo+'"></a>':'')+(op?(v.report?'<div class="quote" style="max-height:none">'+esc(v.report)+'</div>':'')+(v.transcript?'<div class="quote">'+esc(v.transcript)+'</div>':''):'')+'</article>'}).join('')+'</div>':'<p class="empty">مفيش زيارات في الفترة دي.</p>';
   $('#teamBody').innerHTML=h;
   drawTeamMap();clearTimeout(teamTimer);teamTimer=setTimeout(()=>{if(tab==='team'){TEAM=null;loadTeam()}},60000);
   const sel=$('#tRepSel');if(sel)sel.onchange=e=>{tRep=e.target.value;renderTeam()};
