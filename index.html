@@ -1629,29 +1629,39 @@ function openPin(){
 
 
 /* ---------- live rep location (shared with admin while the app is open) ---------- */
-let locPush={at:0,p:null},locWatch=null;
+let locPush={at:0,p:null},locWatch=null,hbTimer=null;
 function pushLoc(p,acc){
   if(!USER||!PROFILE||!FB||document.hidden)return;
-  if(locPush.p&&Date.now()-locPush.at<60000&&hav(locPush.p,p)<0.1)return;
+  if(locPush.p&&Date.now()-locPush.at<30000&&hav(locPush.p,p)<0.05)return;
   locPush={at:Date.now(),p};
   const {fs,db}=FB,hood=(hoodTxt||'').replace(/<[^>]+>/g,'').replace(/^📍\s*إنت دلوقتي في\s*/,'');
-  fs.updateDoc(fs.doc(db,'users',USER.uid),{loc:{lat:+p[0].toFixed(6),lng:+p[1].toFixed(6),acc:Math.round(acc||0)},locAt:fs.serverTimestamp(),hood:hood.slice(0,80)}).catch(e=>console.warn('loc',e));
+  fs.updateDoc(fs.doc(db,'users',USER.uid),{loc:{lat:+p[0].toFixed(6),lng:+p[1].toFixed(6),acc:Math.round(acc||0)},locAt:fs.serverTimestamp(),hood:hood.slice(0,80),lastSeen:fs.serverTimestamp()}).catch(e=>console.warn('loc',e));
+}
+function heartbeat(){
+  if(!USER||!PROFILE||!FB||document.hidden)return;
+  try{FB.fs.updateDoc(FB.fs.doc(FB.db,'users',USER.uid),{lastSeen:FB.fs.serverTimestamp()}).catch(()=>{})}catch(e){}
 }
 function startLocShare(){
-  if(locWatch!=null||!navigator.geolocation)return;
-  locWatch=navigator.geolocation.watchPosition(pos=>{const p=[pos.coords.latitude,pos.coords.longitude];revGeo(p);setTimeout(()=>pushLoc(p,pos.coords.accuracy),1500)},()=>{locWatch=null},{enableHighAccuracy:true,maximumAge:30000,timeout:30000});
+  heartbeat();clearInterval(hbTimer);hbTimer=setInterval(heartbeat,45000);
+  if(!navigator.geolocation)return;
+  // quick first fix so the rep shows up fast
+  navigator.geolocation.getCurrentPosition(pos=>{const p=[pos.coords.latitude,pos.coords.longitude];revGeo(p);pushLoc(p,pos.coords.accuracy)},()=>{},{enableHighAccuracy:true,maximumAge:60000,timeout:20000});
+  if(locWatch!=null)return;
+  locWatch=navigator.geolocation.watchPosition(pos=>{const p=[pos.coords.latitude,pos.coords.longitude];revGeo(p);pushLoc(p,pos.coords.accuracy)},()=>{locWatch=null},{enableHighAccuracy:true,maximumAge:30000,timeout:30000});
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(locWatch!=null){navigator.geolocation.clearWatch(locWatch);locWatch=null}}else if(USER&&PROFILE&&(PROFILE.approved||isAdmin()))startLocShare()});
-let teamMap=null,teamLayer=null,teamTimer=null;
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(locWatch!=null){navigator.geolocation.clearWatch(locWatch);locWatch=null}clearInterval(hbTimer)}else if(USER&&PROFILE&&(PROFILE.approved||isAdmin()))startLocShare()});
+let teamMap=null,teamLayer=null,teamTimer=null,teamMarks={};
 function drawTeamMap(){
   const box=$('#teamMap');if(!box||!window.L||!TEAM)return;
   if(teamMap&&teamMap.getContainer()!==box){teamMap.remove();teamMap=null}
   if(!teamMap){teamMap=L.map(box);L.tileLayer(tileUrl(),{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(teamMap);teamLayer=L.layerGroup().addTo(teamMap)}
-  teamLayer.clearLayers();const pts=[];
+  teamLayer.clearLayers();teamMarks={};const pts=[];
   TEAM.users.filter(u=>u.loc&&(u.approved||u.role==='admin')).forEach(u=>{
-    const t=u.locAt&&u.locAt.toDate?u.locAt.toDate().getTime():(u.locAt&&u.locAt.__ts)||0,age=Date.now()-t,fresh=age<15*60000;
+    const ls=u.lastSeen||u.locAt,lt=ls&&ls.toDate?ls.toDate().getTime():(ls&&ls.__ts)||0;
+    const t=u.locAt&&u.locAt.toDate?u.locAt.toDate().getTime():(u.locAt&&u.locAt.__ts)||0,fresh=Date.now()-lt<3*60000;
     const p=[u.loc.lat,u.loc.lng];pts.push(p);
-    L.circleMarker(p,{radius:11,color:'#fff',weight:3,fillColor:fresh?'#3c9a64':'#9aa4ad',fillOpacity:1}).bindTooltip(esc(u.name),{permanent:true,direction:'top',className:'reptip'}).bindPopup('<b>'+esc(u.name)+'</b><br>'+(u.hood?esc(u.hood)+'<br>':'')+(t?'آخر تحديث '+ago(t):'')+(fresh?' · 🟢 فاتح دلوقتي':'')+'<div class="acts"><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl({lat:p[0],lng:p[1]}))+'">الطريق ↗</a><a class="btn" href="tel:+'+esc(u.phone)+'">اتصل</a></div>').addTo(teamLayer);
+    const mk=L.circleMarker(p,{radius:11,color:'#fff',weight:3,fillColor:fresh?'#3c9a64':'#9aa4ad',fillOpacity:1}).bindTooltip((fresh?'🟢 ':'')+esc(u.name),{permanent:true,direction:'top',className:'reptip'}).bindPopup('<b>'+esc(u.name)+'</b><br>'+(u.hood?esc(u.hood)+'<br>':'')+(t?'آخر مكان '+ago(t):'')+(fresh?' · 🟢 فاتح دلوقتي':' · ⚪ مقفول')+'<div class="acts"><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl({lat:p[0],lng:p[1]}))+'">الطريق ↗</a><a class="btn" href="tel:+'+esc(u.phone)+'">اتصل</a></div>').addTo(teamLayer);
+    teamMarks[u.uid]=mk;
   });
   setTimeout(()=>{teamMap.invalidateSize();if(pts.length)teamMap.fitBounds(L.latLngBounds(pts).pad(0.3),{maxZoom:15});else teamMap.setView(S.herePt,11)},50);
 }
@@ -1705,8 +1715,13 @@ function renderTeam(){
   if(pend.length)h+='<div class="dh"><h2>حسابات مستنية موافقتك</h2><span class="note">'+pend.length+'</span></div><div class="list">'+pend.map(u=>{const old=U.find(o=>o.uid!==u.uid&&o.phone===u.phone&&o.approved);return '<article class="c sel"><div class="row"><h3>'+esc(u.name)+'</h3><span class="km">'+esc(showPhone(u.phone))+'</span></div><div class="meta">طلب الحساب: '+esc(tsTxt(u.createdAt)||'—')+'</div>'+(old?'<div class="meta cl">الرقم ده كان ليه حساب قديم باسم «'+esc(old.name)+'». لو نسي الرقم السري وعمل حساب جديد، انقل بياناته.</div>':'')+'<div class="acts"><button class="btn p" data-tap="'+u.uid+'">وافق</button>'+(old?'<button class="btn" data-tmv="'+u.uid+'" data-old="'+old.uid+'">وافق وانقل بياناته القديمة</button>':'')+'</div><div class="acts2"><button data-trj="'+u.uid+'">ارفض</button></div></article>'}).join('')+'</div>';
   const RQ=(TEAM.reqs||[]).sort((a,b)=>((b.at&&b.at.__ts)||(b.at&&b.at.seconds)||0)-((a.at&&a.at.__ts)||(a.at&&a.at.seconds)||0)),RN=RQ.filter(r=>r.status==='new');
   h+='<div class="dh"><h2>💡 طلبات التطوير</h2><span class="note">'+RN.length+' جديد · '+RQ.filter(r=>r.status==='ok').length+' موافق عليه</span></div>'+(RQ.length?'<div class="list">'+RQ.slice(0,30).map(r=>'<article class="c'+(r.status==='new'?' sel':'')+'"><div class="row"><b>'+esc(r.name)+'</b><span class="chip" style="background:'+(r.status==='ok'?'#3c9a64':r.status==='no'?'#c05454':'#d08a2e')+'">'+(r.status==='ok'?'موافق ✓':r.status==='no'?'مرفوض':'جديد')+'</span></div><div class="meta" style="white-space:pre-wrap;color:var(--ink)">'+esc(r.text)+'</div><div class="meta">'+esc(tsTxt(r.at))+'</div>'+(r.status==='new'?'<div class="acts"><button class="btn p" data-rqok="'+r.id+'">وافق</button><button class="btn" data-rqno="'+r.id+'">ارفض</button></div>':'')+(r.status==='ok'?'<div class="acts2"><button data-rqcp="'+r.id+'">انسخ الطلب عشان تبعته لـ Claude</button></div>':'')+'</article>').join('')+'</div>':'<p class="note">مفيش طلبات لسه.</p>');
+  const tms=u=>{const x=u.lastSeen||u.locAt;return x&&x.toDate?x.toDate().getTime():(x&&x.__ts)||0};
+  const act2=U.filter(u=>u.approved||u.role==='admin');
+  const online=act2.filter(u=>Date.now()-tms(u)<3*60000).sort((a,b)=>tms(b)-tms(a));
   const withLoc=U.filter(u=>u.loc&&(u.approved||u.role==='admin'));
-  h+='<div class="dh"><h2>📍 أماكن المناديب</h2><span class="note">'+withLoc.map(u=>{const t=u.locAt&&u.locAt.toDate?u.locAt.toDate().getTime():0;return esc(u.name)+' '+(t?ago(t):'')}).join(' · ')+'</span></div><div class="mapbox"><div id="teamMap" style="height:min(50vh,360px);direction:ltr"></div></div><p class="note">🟢 فاتح التطبيق دلوقتي (آخر ربع ساعة) · ⚪ آخر مكان معروف. المكان بيتحدث كل دقيقة تقريبًا وهو فاتح التطبيق بس.</p>';
+  h+='<div class="dh"><h2>🟢 فاتحين التطبيق دلوقتي</h2><span class="note">'+online.length+'/'+act2.length+'</span></div>';
+  h+='<div class="list" style="margin-bottom:6px">'+(online.length?online.map(u=>{const hasL=withLoc.includes(u);return '<article class="c"><div class="row"><h3>🟢 '+esc(u.name)+(u.role==='admin'?' <small class=note>(مدير)</small>':'')+'</h3><span class="km">'+ago(tms(u))+'</span></div><div class="meta">'+(u.hood?'📍 '+esc(u.hood):(hasL?'📍 على الخريطة تحت':'📍 لسه ما حددش مكانه'))+'</div><div class="acts2">'+(hasL?'<button data-tgo="'+esc(u.uid)+'">وريني على الخريطة</button>':'')+'<a href="tel:+'+esc(u.phone)+'">اتصل ↗</a></div></article>'}).join(''):'<p class="note">محدش فاتح التطبيق دلوقتي.</p>')+'</div>';
+  h+='<div class="dh"><h2>📍 أماكن المناديب</h2></div><div class="mapbox"><div id="teamMap" style="height:min(50vh,360px);direction:ltr"></div></div><p class="note">🟢 فاتح دلوقتي · ⚪ آخر مكان معروف. المكان بيظهر وهو فاتح التطبيق بس، وبيتحدّث كل دقيقة. لو مندوب مش ظاهر، يبقى التطبيق مقفول عنده أو مسمحش بالموقع.</p>';
   h+='<div class="dh"><h2>المناديب</h2><span class="note">آخر تحديث '+ago(TEAM.at)+' · <button class="lnk" data-tre="1">حدّث</button></span></div>';
   h+='<div class="chips" style="margin-bottom:14px">'+[['today','النهارده'],['week','الأسبوع ده'],['month','الشهر ده'],['all','الكل']].map(([k,n])=>'<button class="tg" data-tpr="'+k+'" aria-pressed="'+(tPeriod===k)+'">'+n+'</button>').join('')+'</div>';
   h+='<div class="stats"><div class="stat"><b>'+V.length+'</b><span>زيارة في الفترة دي</span></div><div class="stat"><b>'+per.filter(p=>p.n).length+'/'+per.length+'</b><span>مندوب اشتغل</span></div><div class="stat"><b>'+V.filter(x=>x.status==='won').length+'</b><span>عميل جديد ✓</span></div></div>';
@@ -1721,6 +1736,7 @@ function renderTeam(){
 async function tAct(D){
   const {fs,db}=FB;
   try{
+    if(D.tgo){const mk=teamMarks[D.tgo];if(mk&&teamMap){teamMap.setView(mk.getLatLng(),15);mk.openPopup();document.querySelector('#teamMap').scrollIntoView({behavior:'smooth',block:'center'})}return}
     if(D.tre){TEAM=null;loadTeam();return}
     if(D.tpr){tPeriod=D.tpr;renderTeam();return}
     if('trp' in D){tRep=D.trp;renderTeam();const s=$('#tRepSel');if(s)s.scrollIntoView({behavior:'smooth',block:'center'});return}
@@ -1741,7 +1757,7 @@ async function tAct(D){
     TEAM=null;loadTeam();
   }catch(e){toast('ما نفعش ('+(e.code||e.message)+')')}
 }
-document.body.addEventListener('click',e=>{const t=e.target.closest('[data-rqok],[data-rqno],[data-rqcp],[data-tre],[data-tpr],[data-trp],[data-tov],[data-tap],[data-trj],[data-toff],[data-tmv]');if(t)tAct(t.dataset)});
+document.body.addEventListener('click',e=>{const t=e.target.closest('[data-tgo],[data-rqok],[data-rqno],[data-rqcp],[data-tre],[data-tpr],[data-trp],[data-tov],[data-tap],[data-trj],[data-toff],[data-tmv]');if(t)tAct(t.dataset)});
 
 
 /* ---------- ✨ assistant (rule-based Arabic intent) ---------- */
