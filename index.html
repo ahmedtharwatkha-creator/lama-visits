@@ -194,6 +194,12 @@ body.mapfs{overflow:hidden}
 .reptip{font-weight:700;font-family:inherit;direction:rtl}
 .gd{border-top:1px solid var(--line);padding-top:10px;margin-top:4px}.gd:first-of-type{border-top:0}.gd b{color:var(--pri);font-size:15px}.gd p{margin:4px 0 0;font-size:14px;line-height:1.7;color:var(--ink)}
 .badge{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;background:#cf4b4b;color:#fff;font-size:12px;font-weight:700;border-radius:99px;margin-inline-start:5px;padding:0 6px}
+.wbox{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--bg);display:grid;gap:4px}
+.wbox>b{font-size:16px;color:var(--pri)}
+.row2{display:flex;gap:8px;margin-top:6px}.row2 input{flex:1}
+.wtags{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.wtag{background:var(--pri-soft);color:var(--pri);border:1px solid var(--pri);border-radius:99px;padding:6px 14px;font-size:14px;font-weight:600;cursor:pointer}
+.wtag.ex{background:#fbeeee;color:#b94444;border-color:#e3b1b1}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -450,6 +456,15 @@ body.mapfs{overflow:hidden}
     <p class="note">📍 مكانك بيظهر للمدير على الخريطة وإنت فاتح التطبيق بس، وبيقف لما تقفله.</p>
     <div class="chips"><button class="btn" id="pinBtn">غيّر الرقم السري</button><button class="btn" id="outBtn">خروج من الحساب</button></div>
     <label>شغلك (بيدخل في طلب التقرير)<textarea id="ctx" rows="2" placeholder="مندوب مبيعات زرعات ومستلزمات أسنان"></textarea></label>
+    <div class="wbox">
+      <b>🔎 كلمات البحث عن العيادات</b>
+      <p class="note">التطبيق بيدوّر على الأماكن المسجّلة كعيادة/أسنان/مستشفى، وكمان اللي اسمها فيه: أسنان، عيادة، عيادات، مستشفى، مجمع/مركز طبي، طبيب، dental, dentist, clinic, hospital. تحت تقدر تضيف كلمات أو تستبعد أسماء مش عايزها.</p>
+      <label>➕ ضيف كلمة يدوّر بيها كمان<span class="row2"><input id="incIn" placeholder="مثلًا: اوركيد"><button class="btn" id="incAdd">ضيف</button></span></label>
+      <div class="wtags" id="incWords"></div>
+      <label style="margin-top:10px">🚫 استبعد أي اسم فيه كلمة<span class="row2"><input id="excIn" placeholder="مثلًا: بيطري"><button class="btn" id="excAdd">استبعد</button></span></label>
+      <div class="wtags" id="excWords"></div>
+    </div>
+
     <label class="chk"><input type="checkbox" id="wide"> بحث أوسع: أي مكان اسمه فيه «مجمع» أو «مركز» (ممكن يطلّع مولات ومراكز مش طبية)</label>
     <p class="note">البحث العادي بيجيب: أسنان، عيادة/عيادات، مستشفى، ومجمع أو مركز لو اسمه فيه كلمة طبية (طبي، صحي، تخصصي…).</p>
     <label>مفتاح Anthropic API (اختياري، لزرار «جهّز التقرير هنا»)<input id="key" type="password" dir="ltr" autocomplete="off" placeholder="sk-ant-..."></label>
@@ -564,7 +579,7 @@ const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}cat
 const mcol=c=>c.s==='new'?(c.o.open?'#3c9a64':'#9aa4ad'):ST[c.s][1];
 const ST={new:["لم تُزر","#9aa4ad"],first:["زيارة أولى","#3b6f95"],int:["مهتم","#3a8f8a"],follow:["متابعة","#d08a2e"],quote:["عرض سعر","#7b62c4"],won:["عميل ✓","#3c9a64"],no:["غير مهتم","#c05454"]};
 let KEY='visitsApp1';
-const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false,city:'',cityR:20,compact:true,delV:[],_sh:{},_ssh:''};
+const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false,city:'',cityR:20,compact:true,incWords:[],excWords:[],delV:[],_sh:{},_ssh:''};
 let S=Object.assign({},DEF,jget(KEY,{}));
 const RAW=JSON.parse($('#data').textContent);
 const SEED=RAW.map(o=>({id:o.id,pid:o.id,name:o.n,area:o.a,lat:o.lat,lng:o.lng,phone:o.ph,dn:o.dn,h:o.h,src:'g'}));
@@ -677,6 +692,7 @@ function overpass(q,tmo){
   });
 }
 /* أسماء بنفتّش بيها (عربي + إنجليزي). مجمع/مركز لوحدها بتجيب مولات ومراكز شرطة، فبنطلب معاها كلمة طبية، إلا لو «بحث أوسع» متفعّل */
+const AN=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْـ]/g,'').toLowerCase();
 const NM_A='أسنان|اسنان|( |^)(ال)?عياد|مستشف|dental|dentist|clinic|hospital|polyclinic';
 const NM_G='مجمع|مركز|مراكز|center|centre|complex';
 const NM_M='طب|صح|علاج|جراح|تجميل|زراع|تخصص|رعاي|مختبر|أشعة|اشعة|نسائ|اطفال|أطفال|عيون|جلد|عظام|medical|health|care|surg|physio|therap|lab';
@@ -698,7 +714,10 @@ function parseEl(e,wide){
   const am=t.amenity,hc=t.healthcare,nms=allNames(t);
   const tagOK=am==='dentist'||am==='clinic'||am==='hospital'||am==='doctors'||hc==='dentist'||hc==='clinic'||hc==='centre'||hc==='hospital'||hc==='doctor';
   if(am==='veterinary'||/veterinar|بيطر/i.test(nms))return null;
-  if(!tagOK&&!nameOK(nms,wide))return null;
+  const nmsN=AN(nms);
+  const exW=(S.excWords||[]);if(exW.length&&exW.some(w=>nmsN.includes(w)))return null;
+  const incOK=(S.incWords||[]).some(w=>nmsN.includes(w));
+  if(!tagOK&&!incOK&&!nameOK(nms,wide))return null;
   if(!tagOK&&(t.highway||t.railway||t.public_transport||/^(parking|parking_space|bus_station|taxi|fuel|bank|atm|restaurant|cafe|fast_food|place_of_worship|school|kindergarten)$/.test(am||'')))return null;
   const isH=am==='hospital'||hc==='hospital'||/مستشف|hospital/i.test(nms);
   const lat=e.lat!=null?e.lat:e.center&&e.center.lat,lng=e.lon!=null?e.lon:e.center&&e.center.lon;
@@ -1733,7 +1752,6 @@ document.body.addEventListener('click',e=>{const t=e.target.closest('[data-rqok]
 
 
 /* ---------- ✨ assistant (rule-based Arabic intent) ---------- */
-const AN=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْـ]/g,'').toLowerCase();
 function openAI(){
   $('#frm').innerHTML='<h2>✨ قولّي عايز إيه</h2><label>اكتب أو اتكلم (🎤 في الكيبورد)<textarea name="q" rows="3" placeholder="مثلًا: رايح القصيم ٥ أيام، ٥ زيارات في اليوم، ٨ ساعات شغل\nأو: عيادات أسنان مفتوحة قريبة مني في ٢ كم"></textarea></label><div class="chips">'+['رايح القصيم ٥ أيام، ٥ زيارات في اليوم، ٨ ساعات شغل','خطة أسبوع في جدة ٦ زيارات يوميًا من الساعة ١٠','عيادات أسنان مفتوحة قريبة مني','أحياء الرياض الأكتر عيادات','العيادات اللي عايزة متابعة'].map(x=>'<button type="button" class="tg" data-ex="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div><div class="acts"><button class="btn p" value="ok">نفّذ</button><button class="btn" value="cancel" formnovalidate>إلغاء</button></div>';
   $('#frm').onclick=e=>{const b=e.target.closest('[data-ex]');if(b){$('#frm textarea').value=b.dataset.ex}};
@@ -1912,6 +1930,26 @@ function openGuide(){
   $('#dlg').scrollTop=0;
 }
 $('#helpBtn').onclick=openGuide;
+
+/* ---------- search words control ---------- */
+const BUILTIN_WORDS='أسنان، عيادة، عيادات، مستشفى، مجمع/مركز طبي، طبيب، dental, dentist, clinic, hospital';
+function renderWords(){
+  const inc=S.incWords||[],exc=S.excWords||[];
+  $('#incWords').innerHTML=inc.length?inc.map(w=>'<span class="wtag" data-rmi="'+esc(w)+'">'+esc(w)+' ✕</span>').join(''):'<span class="note">مفيش كلمات إضافية</span>';
+  $('#excWords').innerHTML=exc.length?exc.map(w=>'<span class="wtag ex" data-rme="'+esc(w)+'">'+esc(w)+' ✕</span>').join(''):'<span class="note">مفيش كلمات مستبعدة</span>';
+}
+function addWord(kind){
+  const inp=kind==='inc'?$('#incIn'):$('#excIn'),w=AN(inp.value.trim());if(!w)return;
+  const key=kind==='inc'?'incWords':'excWords';S[key]=(S[key]||[]).filter(x=>x!==w);S[key].push(w);
+  inp.value='';S.lastFind=null;persist();renderWords();
+  toast(kind==='inc'?'هيدوّر كمان على «'+w+'» — دوس «دوّر» تاني':'هيستبعد أي اسم فيه «'+w+'» — دوس «دوّر» تاني');
+}
+$('#incAdd').onclick=()=>addWord('inc');$('#excAdd').onclick=()=>addWord('exc');
+$('#incIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addWord('inc')}};
+$('#excIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addWord('exc')}};
+document.body.addEventListener('click',e=>{const t=e.target.closest('[data-rmi],[data-rme]');if(!t)return;
+  if(t.dataset.rmi!=null){S.incWords=(S.incWords||[]).filter(w=>w!==t.dataset.rmi)}else{S.excWords=(S.excWords||[]).filter(w=>w!==t.dataset.rme)}
+  S.lastFind=null;persist();renderWords();toast('اتشالت الكلمة — دوس «دوّر» تاني')});
 /* account wiring + boot */
 $('#gForm').onsubmit=gSubmit;
 $$('#gTabs .tg').forEach(b=>b.onclick=()=>gSetMode(b.dataset.gm));
