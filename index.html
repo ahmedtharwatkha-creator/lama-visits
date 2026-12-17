@@ -210,6 +210,11 @@ body.mapfs{overflow:hidden}
 .nact .btn{flex:1 1 auto;min-height:38px;font-size:13px;padding:4px 8px}
 .pprev{margin-top:8px}.pprev img{max-width:100%;max-height:240px;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:8px}
 .pthumb{display:inline-block;margin-top:6px}.pthumb img{max-height:120px;max-width:100%;border-radius:10px;border:1px solid var(--line)}
+.hoodlbl{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:8px;padding:1px 7px;font-size:12px;font-weight:700;color:#1f2a33;box-shadow:0 1px 4px rgba(0,0,0,.15);white-space:nowrap;pointer-events:none}
+.hoodlbl::before{display:none}
+.hoodlbl.empty{opacity:.6;font-weight:400}
+#cmap:not(.lblzoom) .hoodlbl{display:none}
+#cmap .hoodlbl{transition:opacity .2s}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gbox{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh);display:grid;gap:14px;text-align:center}
@@ -1356,6 +1361,7 @@ function drawCityMap(rows){
     clayer=L.layerGroup().addTo(cmap);
     cmap.on('click',e=>{if(!cPick)return;cPick=false;setHere([+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)],'نقطة اخترتها على الخريطة','manual',0);save('اتحددت نقطة البداية ✓')});
     cmap.on('popupopen',e=>{e.popup.getElement().querySelectorAll('[data-cpa]').forEach(b=>{b.onclick=()=>{cmap.closePopup();cAct({[b.dataset.cpa]:b.dataset.i})}})});
+    cmap.on('zoomend',()=>{$('#cmap').classList.toggle('lblzoom',cmap.getZoom()>=13)});
     cMapDirty=true;
   }
   cmap.invalidateSize();clayer.clearLayers();$('#cmap').style.cursor=cPick?'crosshair':'';
@@ -1364,7 +1370,7 @@ function drawCityMap(rows){
   show.forEach(r=>{
     const on=cOpen===String(r.i)||cSel.has(r.i),col=r.n?(r.den?'#3a8f8a':'#3b6f95'):'#9aa4ad';
     L.circleMarker([r.lat,r.lng],{radius:r.n?7+Math.sqrt(r.n/mx)*16:5,color:on?'#e3a13c':'#fff',weight:on?4:2,fillColor:col,fillOpacity:.8})
-     .bindTooltip(esc(r.nn)+' · '+r.n,{direction:'top'})
+     .bindTooltip(esc(r.nn),{permanent:true,direction:'center',className:'hoodlbl'+(r.n?'':' empty'),opacity:1})
      .bindPopup('<b>حي '+esc(r.nn)+'</b><br>'+r.n+' عيادة · 🦷 '+r.den+(r.hos?' · 🏥 '+r.hos:'')+'<br>'+km(r.dist)+' منك'+(r.drv?' · '+drvTxt(r.drv):'')+'<div class="acts">'+(r.n?'<button class="btn" data-cpa="cd" data-i="'+r.i+'">عياداته</button>':'')+'<button class="btn" data-cpa="csel" data-i="'+r.i+'">'+(cSel.has(r.i)?'✓ مختار':'اختار')+'</button><button class="btn" data-cpa="cw" data-i="'+r.i+'">اشتغل هنا</button><a class="btn p" target="_blank" rel="noopener" href="'+esc(dirUrl({lat:r.lat,lng:r.lng}))+'">الطريق ↗</a></div>')
      .on('click',e=>{if(cPick){cmap.closePopup();cmap.fire('click',{latlng:e.latlng})}})
      .addTo(clayer);
@@ -1372,6 +1378,7 @@ function drawCityMap(rows){
   });
   L.circleMarker(S.herePt,{radius:9,color:'#fff',weight:3,fillColor:'#e3a13c',fillOpacity:1}).bindTooltip('نقطة البداية').addTo(clayer);
   if(cMapDirty&&show.length){const b=L.latLngBounds(show.map(r=>[r.lat,r.lng]));cmap.fitBounds(b.pad(0.05),{animate:false});cMapDirty=false}
+  $('#cmap').classList.toggle('lblzoom',cmap.getZoom()>=13||show.length<=12);
 }
 function cToFound(k,area){
   const ex=byId(k.id);if(ex)return k.id;
