@@ -213,7 +213,9 @@ body.mapfs{overflow:hidden}
 .hoodlbl{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:8px;padding:1px 7px;font-size:12px;font-weight:700;color:#1f2a33;box-shadow:0 1px 4px rgba(0,0,0,.15);white-space:nowrap;pointer-events:none}
 .hoodlbl::before{display:none}
 .hoodlbl.empty{opacity:.6;font-weight:400}
-#cmap:not(.lblzoom) .hoodlbl{display:none}
+#cmap:not(.lblzoom) .hoodlbl,#map:not(.lblzoom) .hoodlbl{display:none}
+.hoodmk{background:none;border:0}
+.hoodmk .hoodlbl{cursor:pointer;pointer-events:auto;transform:translate(-50%,-50%);display:inline-block}
 #cmap .hoodlbl{transition:opacity .2s}
 /* account gate + team */
 .gate{position:fixed;inset:0;z-index:3000;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
@@ -588,7 +590,7 @@ const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}cat
 const mcol=c=>c.s==='new'?(c.o.open?'#3c9a64':'#9aa4ad'):ST[c.s][1];
 const ST={new:["لم تُزر","#9aa4ad"],first:["زيارة أولى","#3b6f95"],int:["مهتم","#3a8f8a"],follow:["متابعة","#d08a2e"],quote:["عرض سعر","#7b62c4"],won:["عميل ✓","#3c9a64"],no:["غير مهتم","#c05454"]};
 let KEY='visitsApp1';
-const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false,city:'',cityR:20,compact:true,incWords:[],excWords:[],delV:[],_sh:{},_ssh:''};
+const DEF={herePt:[21.376075,39.874521],hereLabel:'النسيم (موقع افتراضي)',hereSrc:'default',locAt:0,acc:0,rad:3,focus:'',dent:{},added:[],found:[],visits:[],plan:[],ctx:'',lang:'ar-SA',lastFind:null,wide:false,city:'',cityR:20,compact:true,incWords:[],excWords:[],hoods:[],delV:[],_sh:{},_ssh:''};
 let S=Object.assign({},DEF,jget(KEY,{}));
 const RAW=JSON.parse($('#data').textContent);
 const SEED=RAW.map(o=>({id:o.id,pid:o.id,name:o.n,area:o.a,lat:o.lat,lng:o.lng,phone:o.ph,dn:o.dn,h:o.h,src:'g'}));
@@ -740,6 +742,7 @@ const sameName=(a,b)=>a.toLowerCase().replace(/\s+/g,'')===b.toLowerCase().repla
 function ingest(j){
   const els=j.elements||[];
   const places=els.filter(e=>e.type==='node'&&e.tags&&e.tags.place).map(e=>({n:dname(e.tags['name:ar']||e.tags.name),p:[e.lat,e.lon]})).filter(x=>x.n);
+  if(places.length){const hm=new Map((S.hoods||[]).map(h=>[h.n+h.p[0].toFixed(3),h]));places.forEach(h=>hm.set(h.n+h.p[0].toFixed(3),{n:h.n,p:[+h.p[0].toFixed(5),+h.p[1].toFixed(5)]}));S.hoods=[...hm.values()].slice(-200)}
   const have=new Map(S.found.map(c=>[c.id,c]));
   const known=SEED.concat(S.added);
   let added=0;
@@ -908,6 +911,7 @@ function refreshViz(){
     modernMap(map);
     layer=L.layerGroup().addTo(map);
     map.on('popupopen',e=>{e.popup.getElement().querySelectorAll('[data-pa]').forEach(b=>{b.onclick=()=>{map.closePopup();act({[b.dataset.pa]:b.dataset.id})}})});
+    map.on('zoomend',()=>{$('#map').classList.toggle('lblzoom',map.getZoom()>=12)});
     mapDirty=true;
   }
   map.invalidateSize();layer.clearLayers();
@@ -915,8 +919,10 @@ function refreshViz(){
   VIZ.list.forEach(c=>{const col=mcol(c);L.circleMarker([c.lat,c.lng],{radius:c.dn?9:7,color:c.o.open?'#fff':col,weight:c.o.open?2:3,fillColor:c.o.open?col:'#fff',fillOpacity:1}).bindPopup(popupHtml(c)).addTo(layer)});
   if(S.acc>0)L.circle(H,{radius:S.acc,color:'#e3a13c',weight:1,fillOpacity:.12}).addTo(layer);
   L.circleMarker(H,{radius:8,color:'#fff',weight:3,fillColor:'#e3a13c',fillOpacity:1}).addTo(layer);
+  (S.hoods||[]).forEach(h=>{if(hav(H,h.p)>12)return;L.marker(h.p,{icon:L.divIcon({className:'hoodmk',html:'<span class="hoodlbl">'+esc(h.n)+'</span>',iconSize:null}),interactive:true,keyboard:false}).on('click',()=>{setHere(h.p,'حي '+h.n,'manual',0);save('اتنقلت لـ'+h.n);find(false)}).addTo(layer)});
   if(!hoodTxt)revGeo(H);
   if(mapDirty){const R=+S.rad||5;map.fitBounds(L.latLng(H).toBounds(R*2000),{maxZoom:16,animate:false});mapDirty=false}
+  $('#map').classList.toggle('lblzoom',map.getZoom()>=12);
 }
 function drawRadar(list,H){
   const box=$('#radar'),W=box.clientWidth||340,cx=W/2,R=W/2-22;
