@@ -187,8 +187,10 @@ body.darkmap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.
 .leaflet-tile-pane{filter:saturate(1.1)}
 .livedot{animation:pulse 2s infinite}
 .mapbox.fs{position:fixed;inset:0;z-index:2500;margin:0;border-radius:0;border:0}
-.mapbox.fs #map,.mapbox.fs #cmap{height:100dvh!important}
+.mapbox.fs #map,.mapbox.fs #cmap,.mapbox.fs #pmap{height:100dvh!important}
+.mapbox.fs{padding-bottom:0}
 body.mapfs{overflow:hidden}
+body.mapfs .tabs,body.mapfs .toast{z-index:2600}body.mapfs .tabs{display:none!important}
 .pill.ai{background:linear-gradient(135deg,var(--pri),#7b62c4);color:#fff;border:0}
 .c.mini{cursor:pointer;gap:2px;padding-block:9px}.c.mini h3{font-size:14.5px}
 .reptip{font-weight:700;font-family:inherit;direction:rtl}
@@ -1168,7 +1170,7 @@ function modernMap(m){
   ['pointerdown','wheel','touchstart'].forEach(ev=>m.getContainer().addEventListener(ev,()=>{userGest=Date.now()},{passive:true}));
   MAPS.push(m);
 }
-function toggleFs(m){const box=m.getContainer().closest('.mapbox');box.classList.toggle('fs');document.body.classList.toggle('mapfs',box.classList.contains('fs'));setTimeout(()=>m.invalidateSize(),60)}
+function toggleFs(m){const box=m.getContainer().closest('.mapbox');box.classList.toggle('fs');document.body.classList.toggle('mapfs',box.classList.contains('fs'));[60,300].forEach(t=>setTimeout(()=>{m.invalidateSize();m.fire('moveend')},t))}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const b=document.querySelector('.mapbox.fs');if(b){b.classList.remove('fs');document.body.classList.remove('mapfs');MAPS.forEach(m=>m.invalidateSize())}}});
 function setHood(t){hoodTxt=t;MAPS.forEach(m=>{if(m._hood){m._hood.innerHTML=t;m._hood.hidden=!t}})}
 async function revGeo(p){
