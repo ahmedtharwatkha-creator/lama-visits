@@ -460,7 +460,7 @@ header{padding:14px 0 10px;border-bottom:0;box-shadow:0 1px 0 var(--line)}
     <input id="q" type="search" placeholder="ابحث باسم العيادة أو الحي">
     <select id="fs" aria-label="فلتر الحالة"></select>
     <button class="tg" id="tOpen" aria-pressed="false">مفتوح دلوقتي</button>
-    <button class="tg" id="tDen" aria-pressed="false">🦷 أسنان بس</button>
+    <button class="tg" id="tDen" aria-pressed="false" hidden>🦷 أسنان بس</button>
     <button class="btn p" id="addBtn">+ عيادة جديدة</button>
   </div>
   <div class="tools" style="margin-top:0"><select id="cPick2" aria-label="اختار عيادة"></select><button class="tg" id="tCompact" aria-pressed="true">📋 قايمة مختصرة</button></div>
@@ -584,7 +584,7 @@ header{padding:14px 0 10px;border-bottom:0;box-shadow:0 1px 0 var(--line)}
     <button class="btn" id="bkRestore">استرجع (بيستبدل الحالي)</button>
   </div>
 </details>
-<footer><p class="note">العيادات والأحياء على الخريطة: من Overture Maps (بيانات مفتوحة، ديسمبر ٢٠٢٦) ومتخزنة جوه التطبيق. عيادات مكة الأولى: من جوجل مابس (٨ ديسمبر ٢٠٢٦). العيادات اللي بتتلاقي بالبحث: من OpenStreetMap وبياناتها (المواعيد والأسنان) ممكن تكون ناقصة، فتأكد من «جوجل مابس» قبل ما تروح. «فيه أسنان» تقدير، ولو غلط صححه من الكارت.</p></footer>
+<footer><p class="note">عيادات الأسنان والأحياء على الخريطة: من Overture Maps (بيانات مفتوحة، ديسمبر ٢٠٢٦) ومتخزنة جوه التطبيق. التطبيق بيعرض عيادات ومراكز الأسنان بس. عيادات مكة الأولى: من جوجل مابس (٨ ديسمبر ٢٠٢٦). العيادات اللي بتتلاقي بالبحث: من OpenStreetMap وبياناتها (المواعيد والأسنان) ممكن تكون ناقصة، فتأكد من «جوجل مابس» قبل ما تروح. «فيه أسنان» تقدير، ولو غلط صححه من الكارت.</p></footer>
 </div>
 
 <dialog id="dlg"><form method="dialog" id="frm"></form></dialog>
@@ -768,8 +768,10 @@ async function copy(text,btn){
 /* ---------- data model ---------- */
 function rebuild(){
   const base=SEED.concat(S.added,S.found);
-  CL=base.concat(geoExtra(base)).map(c=>({...c,area:geoArea(c),dn:c.id in S.dent?S.dent[c.id]:!!c.dn}));
-  CM=new Map(CL.map(c=>[c.id,c]));
+  const ALLC=base.concat(geoExtra(base)).map(c=>({...c,area:geoArea(c),dn:c.id in S.dent?S.dent[c.id]:!!c.dn}));
+  CM=new Map(ALLC.map(c=>[c.id,c]));
+  /* أسنان بس: أي مكان مش أسنان مش بيظهر في الخريطة ولا البحث (بس بيفضل معروف لو عليه زيارة قديمة في السجل) */
+  CL=ALLC.filter(c=>c.dn);
   VM=new Map();
   S.visits.slice().sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)).forEach(v=>{if(!VM.has(v.cid))VM.set(v.cid,[]);VM.get(v.cid).push(v)});
 }
@@ -829,6 +831,7 @@ function parseEl(e,wide){
   const exW=(S.excWords||[]);if(exW.length&&exW.some(w=>nmsN.includes(w)))return null;
   const incOK=(S.incWords||[]).some(w=>nmsN.includes(w));
   if(!tagOK&&!incOK&&!nameOK(nms,wide))return null;
+  if(!/dent/i.test((am||'')+(hc||'')+(t['healthcare:speciality']||''))&&!/dent|أسنان|اسنان/i.test(nms)&&!incOK)return null;
   if(!tagOK&&(t.highway||t.railway||t.public_transport||/^(parking|parking_space|bus_station|taxi|fuel|bank|atm|restaurant|cafe|fast_food|place_of_worship|school|kindergarten)$/.test(am||'')))return null;
   const isH=am==='hospital'||hc==='hospital'||/مستشف|hospital/i.test(nms);
   const lat=e.lat!=null?e.lat:e.center&&e.center.lat,lng=e.lon!=null?e.lon:e.center&&e.center.lon;
@@ -987,7 +990,7 @@ function geoChip(){
     if(GEO.busy){t='⏳ بيجيب عيادات وأحياء المنطقة دي…';cls='busy'}
     else if(TDATA.err){t='محتاج نت عشان أجيب العيادات · <button type="button" data-geo-retry="1">جرّب تاني</button>';cls='err'}
     else if(z<9)t='🔍 قرّب الخريطة شوية عشان تظهر العيادات';
-    else{const b=m.getBounds();let n=0,d=0;for(const c of CL)if(b.contains([c.lat,c.lng])){n++;if(c.dn)d++}t=n?n+' عيادة ومجمع · 🦷 '+d+' أسنان':'مفيش عيادات متسجّلة هنا · <button type="button" data-geo-retry="1">دوّر في OpenStreetMap</button>'}
+    else{const b=m.getBounds();let n=0,d=0;for(const c of CL)if(b.contains([c.lat,c.lng])){n++;if(c.dn)d++}t=n?'🦷 '+n+' عيادة أسنان في الخريطة دي':'مفيش عيادات متسجّلة هنا · <button type="button" data-geo-retry="1">دوّر في OpenStreetMap</button>'}
     el.innerHTML=t;el.className='geochip '+cls;el.hidden=!t;
   });
 }
@@ -1113,12 +1116,12 @@ function render(){
   $('#gmNear').href='https://www.google.com/maps/search/'+encodeURIComponent(($('#q').value.trim()||'عيادة أسنان'))+'/@'+H[0]+','+H[1]+',15z';
 
   $('#dnote').textContent=ds.length?(MB?ds.length+' حي في الخريطة':'أقرب حي: '+(ds[0].a))+' · اضغط على حي تركز عليه':'';
-  $('#dgrid').innerHTML=ds.length?'<button class="d'+(S.focus?'':' on')+'" data-f=""><b>كل الأحياء</b><span class="n">'+inR.length+'</span><small>🦷 '+inR.filter(c=>c.dn).length+' فيها أسنان</small><small>🏥 '+(inR.length-inR.filter(c=>c.dn).length)+' مجمع ومستشفى</small></button>'+ds.map(x=>'<button class="d'+(S.focus===x.a?' on':'')+'" data-f="'+esc(x.a)+'"><b>'+esc(x.a)+'</b><span class="n">'+x.n+'</span><small>🦷 '+x.den+' أسنان · '+(x.n-x.den)+' مجمع</small><small class="op">'+(x.op?x.op+' مفتوح دلوقتي':'')+(x.soon?' <span class="soon">· '+x.soon+' هيقفل قريب</span>':'')+'</small><small>أقرب '+km(x.d)+' · زرت '+x.vis+'</small></button>').join(''):'';
+  $('#dgrid').innerHTML=ds.length?'<button class="d'+(S.focus?'':' on')+'" data-f=""><b>كل الأحياء</b><span class="n">'+inR.length+'</span><small>🦷 '+inR.filter(c=>c.dn).length+' فيها أسنان</small></button>'+ds.map(x=>'<button class="d'+(S.focus===x.a?' on':'')+'" data-f="'+esc(x.a)+'"><b>'+esc(x.a)+'</b><span class="n">'+x.n+'</span><small>🦷 '+x.den+' عيادة أسنان</small><small class="op">'+(x.op?x.op+' مفتوح دلوقتي':'')+(x.soon?' <span class="soon">· '+x.soon+' هيقفل قريب</span>':'')+'</small><small>أقرب '+km(x.d)+' · زرت '+x.vis+'</small></button>').join(''):'';
 
   const tv=S.visits.filter(v=>v.date===today()).length,first=scope.find(c=>c.s==='new'&&c.dn&&c.o.open)||scope.find(c=>c.s==='new'&&c.dn&&c.o.k==='unk');
   $('#stats').innerHTML='<div class="stat"><b>'+tv+'</b><span>زيارات النهارده</span></div><div class="stat"><b>'+scope.filter(c=>c.dn).length+'</b><span>🦷 عيادة أسنان'+(S.focus?' في '+esc(S.focus):'')+'</span></div><div class="stat"><b>'+scope.filter(c=>c.s==='new').length+'</b><span>لسه ما اتزارتش</span></div>'+
     (first?'<div class="near1"><small>أقرب عيادة أسنان ما زرتهاش · '+km(first.d)+' (خط مستقيم) · '+esc(first.o.t)+'</small><h3>'+esc(first.name)+'</h3><div class="acts"><a class="btn" target="_blank" rel="noopener" href="'+esc(dirUrl(first))+'">روح لها ↗</a><button class="btn" data-rec="'+esc(first.id)+'">🎙 ابدأ زيارة</button></div></div>':'<div class="near1"><h3>'+(scope.length?'مفيش عيادة أسنان ما زرتهاش في النطاق ده':'مفيش عيادات في النطاق ده. جرّب «دوّر على عيادات حواليّا» أو كبّر النطاق.')+'</h3></div>');
-  $('#legend').innerHTML='<span><i style="background:var(--amb)"></i>أنت</span><span><i style="background:'+KCOL.d+'"></i>🦷 أسنان</span><span><i style="background:'+KCOL.c+'"></i>مجمع/عيادة</span><span><i style="background:'+KCOL.h+'"></i>مستشفى</span><span>بعد الزيارة بيتلوّن بالنتيجة:</span>'+Object.entries(ST).filter(([k])=>k!=='new').map(([k,[n,c]])=>'<span><i style="background:'+c+'"></i>'+n+'</span>').join('')+'<span><i style="border:2px solid var(--mut)"></i>مقفول دلوقتي</span>';
+  $('#legend').innerHTML='<span><i style="background:var(--amb)"></i>أنت</span><span><i style="background:'+KCOL.d+'"></i>🦷 عيادة أسنان لسه ما اتزارتش</span><span>بعد الزيارة بتتلوّن بالنتيجة:</span>'+Object.entries(ST).filter(([k])=>k!=='new').map(([k,[n,c]])=>'<span><i style="background:'+c+'"></i>'+n+'</span>').join('')+'<span><i style="border:2px solid var(--mut)"></i>مقفول دلوقتي</span>';
 
   const q=$('#q').value.trim().toLowerCase(),fs=$('#fs').value;
   const L=scope.filter(c=>(!q||(c.name+' '+(c.area||'')).toLowerCase().includes(q))&&(!fs||c.s===fs)&&(!fOpen||c.o.open)&&(!fDen||c.dn));
@@ -1434,7 +1437,7 @@ function renderToday(){
   const times=[['now','دلوقتي']].concat([8,9,10,11,12,13,14,15,16,17,18,19,20].map(h=>[pad(h)+':00',hm(h*60)]));
   const form='<form class="card pform" id="pForm" onsubmit="return false"><div class="row"><h2>🗓️ اعمل خطة النهارده</h2></div><p class="note" style="margin-top:0">باختار لك أحسن عيادات حواليك (المتابعات المستحقة الأول، وبعدها الجديدة)، وأرتبها بأقصر طريق سواقة وفي مواعيد فتحها.</p><div class="pgrid">'+
     opt('poN',[3,4,5,6,7,8,10,12].map(n=>[n,n+' زيارات']),o.n,'كام زيارة')+opt('poSt',times,o.st,'هتبدأ إمتى')+opt('poSv',[[15,'ربع ساعة'],[20,'٢٠ دقيقة'],[30,'نص ساعة'],[45,'٤٥ دقيقة'],[60,'ساعة']],o.sv,'الزيارة بتاخد')+opt('poR',[3,5,8,12,20].map(n=>[n,'لحد '+n+' كم']),o.r,'النطاق')+opt('poFrom',[['me','📍 من مكاني دلوقتي'],['here','📌 من المكان المحدد'],['map','🗺️ من وسط الخريطة']],o.from,'تبدأ منين')+'</div>'+
-    '<div class="chips" style="margin-top:12px"><button type="button" class="tg" id="poDen" aria-pressed="'+!!o.den+'">🦷 أسنان بس (للجديدة)</button><button type="button" class="tg" id="poHosp" aria-pressed="'+!!o.hosp+'">🏥 ضيف المستشفيات</button><button type="button" class="tg" id="poSkip" aria-pressed="'+!!o.skip+'">ما تكررش اللي زرته آخر ١٤ يوم</button><button type="button" class="tg" id="poHrs" aria-pressed="'+(o.hrs!==false)+'">⏰ المواعيد المش معروفة: ٩–١ و٤–١٠</button></div>'+
+    '<div class="chips" style="margin-top:12px"><button type="button" class="tg" id="poDen" aria-pressed="'+!!o.den+'" hidden>🦷</button><button type="button" class="tg" id="poHosp" aria-pressed="'+!!o.hosp+'" hidden>🏥</button><button type="button" class="tg" id="poSkip" aria-pressed="'+!!o.skip+'">ما تكررش اللي زرته آخر ١٤ يوم</button><button type="button" class="tg" id="poHrs" aria-pressed="'+(o.hrs!==false)+'">⏰ المواعيد المش معروفة: ٩–١ و٤–١٠</button></div>'+
     '<div class="acts"><button type="button" class="btn p big2" id="poGo">✨ اعمل الخطة</button></div><div class="prog" id="todayProg" hidden></div></form>';
   if(!P||!P.stops.length){if(box._h!==form){box.innerHTML=form;box._h=form}$('#pMapBox').hidden=true;return}
   const left=P.stops.filter(s=>!(s.done||vis.has(s.id))),doneN=P.stops.length-left.length,nx=left[0];
@@ -1863,7 +1866,7 @@ function renderCity(){
   if(!dr)fetchDrive();
   const K=CITY.K,den=K.filter(k=>k.k==='d').length,hos=K.filter(k=>k.k==='h').length,withK=rows.filter(r=>r.n).length;
   const cd=hav(H,CITY.C),moved=CITY.near&&cd>0.5;
-  $('#cSum').innerHTML='<div class="stats"><div class="stat"><b>'+rows.length+'</b><span>حي '+(CITY.near?'في نطاق '+CITY.R+' كم حواليك':'في '+esc(CITY.name))+' ('+withK+' فيهم عيادات)</span></div><button class="stat tap" data-names="all"><b>'+K.length+'</b><span>عيادة ومستشفى 👁️</span></button><button class="stat tap" data-names="dh"><b>'+den+'</b><span>🦷 أسنان · 🏥 '+hos+' مستشفى 👁️</span></button></div>'+
+  $('#cSum').innerHTML='<div class="stats"><div class="stat"><b>'+rows.length+'</b><span>حي '+(CITY.near?'في نطاق '+CITY.R+' كم حواليك':'في '+esc(CITY.name))+' ('+withK+' فيهم عيادات)</span></div><button class="stat tap" data-names="all"><b>'+K.length+'</b><span>🦷 عيادة أسنان 👁️</span></button><div class="stat"><b>'+rows.reduce((x,r)=>x+r.vis,0)+'</b><span>زرتها</span></div></div>'+
     (moved?'<p class="note cl">نقطة البداية اتغيرت من ساعة ما جبت الأحياء دي. <button class="lnk" data-cnear="1" data-force="1">هات الأحياء حوالين المكان الجديد</button></p>':'')+
     '<p class="note">'+(CITY.near?'الأحياء دي حوالين نقطة البداية':'وسط '+esc(CITY.name)+' على بعد <b>'+km(cd)+'</b> منك (خط مستقيم)')+(dr&&dr.pending?' · بيحسب مسافة السواقة لكل حي…':dr&&dr.failed?' · مسافة السواقة مش متاحة دلوقتي':'')+'. البيانات من Overture Maps (تحديث ديسمبر ٢٠٢٦)، وممكن تكون ناقصة شوية عيادات. <button class="lnk" id="cRef">حدّث البيانات</button></p>'+
     (rows.length?'':'<p class="note cl">OpenStreetMap مفيهوش أحياء متسجّلة للمدينة دي. جرّب نطاق أكبر أو اسم تاني.</p>');
